@@ -1,12 +1,37 @@
-// template
-const tintColorLight = "#2f95dc";
-
-export default {
-  light: {
-    text: "#000",
-    background: "#fff",
-    tint: tintColorLight,
-    tabIconDefault: "#ccc",
-    tabIconSelected: tintColorLight,
+const Colors = {
+  dark: {
+    background: '#0A0A12',
+    surface: 'rgba(255, 255, 255, 0.05)',
+    surfaceLight: 'rgba(255, 255, 255, 0.08)',
+    surfaceBorder: 'rgba(255, 255, 255, 0.10)',
+    card: 'rgba(255, 255, 255, 0.06)',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    text: '#FFFFFF',
+    textSecondary: 'rgba(255, 255, 255, 0.60)',
+    textTertiary: 'rgba(255, 255, 255, 0.35)',
+    accent: '#00E5A0',
+    accentDim: 'rgba(0, 229, 160, 0.15)',
+    accentGlow: 'rgba(0, 229, 160, 0.25)',
+    streak: '#FF6B35',
+    streakDim: 'rgba(255, 107, 53, 0.15)',
+    warning: '#FFB800',
+    warningDim: 'rgba(255, 184, 0, 0.15)',
+    danger: '#FF4B4B',
+    dangerDim: 'rgba(255, 75, 75, 0.15)',
+    protein: '#6C63FF',
+    proteinDim: 'rgba(108, 99, 255, 0.15)',
+    carbs: '#00B4D8',
+    carbsDim: 'rgba(0, 180, 216, 0.15)',
+    fat: '#FF6B9D',
+    fatDim: 'rgba(255, 107, 157, 0.15)',
+    water: '#00B4D8',
+    waterDim: 'rgba(0, 180, 216, 0.15)',
+    tabBar: 'rgba(10, 10, 18, 0.90)',
+    tabBarBorder: 'rgba(255, 255, 255, 0.06)',
+    tint: '#00E5A0',
+    tabIconDefault: 'rgba(255, 255, 255, 0.35)',
+    tabIconSelected: '#00E5A0',
   },
 };
+
+export default Colors;
