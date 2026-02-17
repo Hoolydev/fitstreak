@@ -1,0 +1,157 @@
+PROJETO: FitStreak (PWA premium pessoal, glassmorphism)
+
+OBJETIVO
+Criar um PWA pessoal chamado FitStreak para dieta, treino e consistência diária. Tudo deve ser rápido, bonito e sem fricção. IA existe para automatizar tarefas chatas (OCR e resumos), nunca para “virar um chat” ou um visual com cara de IA.
+
+DECISÕES FECHADAS (sem perguntas)
+- Framework principal: Next.js 15 (App Router)
+- Sem login no MVP
+- Usuário único identificado por device_id local
+- Offline-first: funciona sem internet e sincroniza quando online
+- OCR: Google Cloud Vision
+- LLM: OpenAI (GPT-4o-mini)
+- Base de alimentos: Open Food Facts + USDA FoodData Central
+- Notificações: Notification API nativa + Service Worker (agendadas localmente)
+- Visual: Glassmorphism premium, dark mode como padrão
+
+FERRAMENTAS (mencionar e usar)
+- Google Cloud Vision (OCR)
+- OpenAI (parse OCR em JSON + texto curto para notificações/resumos)
+- Open Food Facts (produtos)
+- USDA FoodData Central (alimentos genéricos)
+- Supabase (DB + Storage)
+- IndexedDB (offline)
+- Recharts (gráficos)
+
+REGRA DE EXPERIÊNCIA
+- Sem chat de IA.
+- IA = sugestões curtas, botões de ação e automações invisíveis.
+- Interface premium glassmorphism: cards com blur, bordas suaves, microanimações discretas.
+- Sempre permitir corrigir porção em 1 toque.
+
+METAS PADRÃO (automáticas)
+- Objetivos: Cutting / Manutenção / Bulking
+- Calorias: calcular gasto diário e ajustar:
+  - Cutting: -15%
+  - Manutenção: 0%
+  - Bulking: +10%
+- Proteína:
+  - Cutting: 1.8 g/kg
+  - Manutenção/Bulking: 1.6 g/kg
+- Gordura: 0.8 g/kg
+- Carbo: restante das calorias
+- Água: 35 ml/kg (alternativas rápidas: 2.5L, 3.0L, 3.5L)
+- Passos: 8.000 (alternativas rápidas: 6k, 10k, 12k)
+
+DADOS E SINCRONIZAÇÃO
+- Sem login: criar device_id local fixo.
+- Offline-first: tudo salva local primeiro.
+- Quando online: sincronizar para Supabase.
+- Fotos de scan: armazenar temporariamente e apagar após 7 dias.
+- Limite de scans: 20/dia.
+
+TELAS (o que fazem e por que existem)
+
+1) Boas-vindas (1 minuto)
+Faz:
+- Coleta sexo, idade, altura, peso, atividade, objetivo.
+- Calcula metas padrão (kcal/macros/água/passos).
+Existe porque:
+- Começa rápido e com metas boas sem virar planilha.
+
+2) Hoje (Home)
+Faz:
+- Cards com status do dia: kcal e macros, água, passos.
+- Botões rápidos: adicionar refeição, scan, registrar treino, abrir check-in.
+- Mostra streak e “consistência da semana”.
+Existe porque:
+- Resolve o dia em segundos e vira hábito.
+
+3) Check-in diário (Streak)
+Faz:
+- Checklist: treino, proteína batida, calorias dentro, água, passos, sono, peso (opcional).
+- Streak diário e badges semanais simples.
+Existe porque:
+- Consistência vence perfeição. Esse é o motor do app.
+
+4) Diário alimentar
+Faz:
+- Refeições do dia (café, almoço, jantar, lanches).
+- Soma automática de kcal e macros.
+- Adicionar item por:
+  a) Busca na base (Open Food Facts/USDA)
+  b) Alimento custom (salvar e reutilizar)
+  c) Scan OCR
+- Atalho: duplicar refeição de ontem.
+Existe porque:
+- Registro precisa ser rápido e repetível.
+
+5) Buscar alimento (busca unificada)
+Faz:
+- Busca em Open Food Facts, USDA e “meus alimentos”.
+- Ao selecionar, pede porção simples e calcula macros.
+Existe porque:
+- Resolve 80% do uso sem depender de OCR/IA.
+
+6) Scan OCR (Premium)
+Faz:
+- Captura foto e oferece modo:
+  - Rótulo/Tabela nutricional (prioridade do MVP)
+  - Texto/lista (cardápio, print)
+- Usa Cloud Vision para extrair texto.
+- Usa LLM para converter OCR em JSON estruturado:
+  - porção, kcal, proteína, carbo, gordura, unidade
+- Tela de confirmação:
+  - ajustar porção +/-
+  - corrigir valores manualmente
+- Salvar como item de refeição ou como alimento custom.
+Existe porque:
+- Automatiza a parte chata, mantendo controle e precisão.
+
+7) Treino
+Faz:
+- Registro simples: exercícios, séries, reps, carga.
+- Templates: A/B/C e duplicar treino anterior.
+- Progressão por exercício.
+Existe porque:
+- Registro rápido + progressão aumenta consistência.
+
+8) Progresso
+Faz:
+- Gráficos semana/mês: peso, kcal, proteína, água, passos, treinos.
+- Resumo semanal curto gerado por IA (2-3 frases acionáveis).
+Existe porque:
+- Dados viram motivação e ajustes práticos.
+
+9) Metas e Preferências
+Faz:
+- Trocar objetivo (Cutting/Manutenção/Bulking).
+- Ajuste fino opcional (kcal, proteína, água, passos).
+- Preferência de notificações (horários e intensidade).
+Existe porque:
+- Personaliza sem complicação.
+
+10) Notificações inteligentes (local)
+Faz:
+- Regras locais, agendadas no device:
+  - 14:30 sem almoço: lembrete
+  - 18:00 proteína < 60%: sugestão prática
+  - 19:00 passos muito baixos: caminhada curta
+  - 21:00 checklist incompleto: fechar o dia em 30s
+  - 2 dias sem treino: treino curto sugerido
+- Textos curtos e humanos. Quando online, LLM pode variar o texto sem exagero.
+Existe porque:
+- Ajuda sem virar spam.
+
+PADRÃO VISUAL (glassmorphism)
+- Dark mode padrão
+- Cards translúcidos com blur
+- Tipografia forte, espaçamento generoso
+- Microinterações discretas
+- Sem poluição visual e sem “cara de IA”
+
+ENTREGÁVEIS DO MVP
+- PWA instalável
+- Fluxos completos: onboarding, hoje, check-in, diário, busca, scan OCR, treino, progresso, notificações
+- Offline-first funcionando
+- Sync online para backup
