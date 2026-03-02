@@ -2,75 +2,174 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Platform, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Circle as SvgCircle, Line } from 'react-native-svg';
+import Svg, { Path, Circle as SvgCircle, Defs, LinearGradient as SvgGrad, Stop, Line, Text as SvgText } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
-import { GlassCard } from '@/components/GlassCard';
 import { useApp } from '@/lib/context';
 import { getDateKey } from '@/lib/storage';
 
-type Period = '7d' | '30d';
-type Metric = 'calories' | 'protein' | 'weight' | 'water';
+type Period = '7d' | '30d' | '90d';
+type Metric = 'weight' | 'calories' | 'water' | 'protein';
 
-const METRICS: { key: Metric; label: string; color: string; unit: string }[] = [
-  { key: 'calories', label: 'Calories', color: Colors.dark.accent, unit: 'kcal' },
-  { key: 'protein', label: 'Protein', color: Colors.dark.protein, unit: 'g' },
-  { key: 'weight', label: 'Weight', color: Colors.dark.streak, unit: 'kg' },
-  { key: 'water', label: 'Water', color: Colors.dark.water, unit: 'L' },
+const METRICS: { key: Metric; label: string; unit: string }[] = [
+  { key: 'weight', label: 'Peso', unit: 'kg' },
+  { key: 'calories', label: 'Calorias', unit: 'kcal' },
+  { key: 'water', label: 'Água', unit: 'L' },
+  { key: 'protein', label: 'Proteína', unit: 'g' },
 ];
 
-function SimpleChart({ data, color, width, height }: { data: number[]; color: string; width: number; height: number }) {
-  if (data.length < 2) {
+const DAY_LABELS_7 = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+// ─── Chart Component ─────────────────────────────────────────────────────────
+
+function GlowChart({
+  data,
+  dates,
+  width,
+  height,
+  period,
+}: {
+  data: number[];
+  dates: string[];
+  width: number;
+  height: number;
+  period: Period;
+}) {
+  const validData = data.filter(v => v > 0);
+  if (validData.length < 2) {
     return (
-      <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: Colors.dark.textTertiary, fontFamily: 'Rubik_400Regular', fontSize: 13 }}>
-          Not enough data yet
+      <View style={{ width, height: height + 28, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="bar-chart-outline" size={32} color={Colors.dark.textTertiary} />
+        <Text style={{ color: Colors.dark.textTertiary, fontFamily: 'Rubik_400Regular', fontSize: 13, marginTop: 8 }}>
+          Dados insuficientes
         </Text>
       </View>
     );
   }
 
-  const padding = { top: 10, bottom: 20, left: 10, right: 10 };
-  const chartW = width - padding.left - padding.right;
-  const chartH = height - padding.top - padding.bottom;
-  const minVal = Math.min(...data) * 0.95;
-  const maxVal = Math.max(...data) * 1.05;
+  const pad = { top: 10, bottom: 28, left: 8, right: 8 };
+  const chartW = width - pad.left - pad.right;
+  const chartH = height - pad.top - pad.bottom;
+  const nonZero = data.filter(v => v > 0);
+  const minVal = Math.min(...nonZero) * 0.97;
+  const maxVal = Math.max(...nonZero) * 1.03;
   const range = maxVal - minVal || 1;
 
   const points = data.map((v, i) => ({
-    x: padding.left + (i / (data.length - 1)) * chartW,
-    y: padding.top + chartH - ((v - minVal) / range) * chartH,
+    x: pad.left + (i / (data.length - 1)) * chartW,
+    y: v > 0 ? pad.top + chartH - ((v - minVal) / range) * chartH : -1,
+    value: v,
   }));
 
-  let pathD = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length; i++) {
-    const prev = points[i - 1];
-    const curr = points[i];
-    const cpx1 = prev.x + (curr.x - prev.x) * 0.4;
-    const cpx2 = curr.x - (curr.x - prev.x) * 0.4;
-    pathD += ` C ${cpx1} ${prev.y}, ${cpx2} ${curr.y}, ${curr.x} ${curr.y}`;
+  // Build smooth cubic bezier path (only through non-zero points)
+  const validPoints = points.filter(p => p.y >= 0);
+  let pathD = '';
+  let fillD = '';
+  if (validPoints.length >= 2) {
+    pathD = `M ${validPoints[0].x} ${validPoints[0].y}`;
+    for (let i = 1; i < validPoints.length; i++) {
+      const prev = validPoints[i - 1];
+      const curr = validPoints[i];
+      const cpx1 = prev.x + (curr.x - prev.x) * 0.4;
+      const cpx2 = curr.x - (curr.x - prev.x) * 0.4;
+      pathD += ` C ${cpx1} ${prev.y}, ${cpx2} ${curr.y}, ${curr.x} ${curr.y}`;
+    }
+    fillD = pathD + ` L ${validPoints[validPoints.length - 1].x} ${pad.top + chartH} L ${validPoints[0].x} ${pad.top + chartH} Z`;
   }
 
+  // Day labels
+  const labelStep = period === '7d' ? 1 : period === '30d' ? 5 : 15;
+  const labelPoints = period === '7d'
+    ? points.map((p, i) => ({ ...p, label: DAY_LABELS_7[new Date(dates[i] + 'T00:00:00').getDay() === 0 ? 6 : new Date(dates[i] + 'T00:00:00').getDay() - 1] }))
+    : points.map((p, i) => ({ ...p, label: i % labelStep === 0 ? dates[i].slice(8) : '' }));
+
+  const lastValid = [...validPoints].pop();
+
   return (
-    <Svg width={width} height={height}>
-      <Line x1={padding.left} y1={padding.top} x2={padding.left} y2={padding.top + chartH} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-      <Line x1={padding.left} y1={padding.top + chartH} x2={padding.left + chartW} y2={padding.top + chartH} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-      <Path d={pathD} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
-      {points.map((p, i) => (
-        <SvgCircle key={i} cx={p.x} cy={p.y} r={3} fill={color} />
-      ))}
-    </Svg>
+    <View>
+      <Svg width={width} height={height + 28}>
+        <Defs>
+          <SvgGrad id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={Colors.dark.accent} stopOpacity="0.25" />
+            <Stop offset="1" stopColor={Colors.dark.accent} stopOpacity="0.0" />
+          </SvgGrad>
+        </Defs>
+
+        {/* Horizontal grid lines */}
+        {[0.25, 0.5, 0.75, 1].map(f => (
+          <Line
+            key={f}
+            x1={pad.left}
+            y1={pad.top + chartH * f}
+            x2={pad.left + chartW}
+            y2={pad.top + chartH * f}
+            stroke="rgba(255,255,255,0.05)"
+            strokeWidth={1}
+          />
+        ))}
+
+        {/* Filled area */}
+        {fillD ? (
+          <Path d={fillD} fill="url(#areaGrad)" />
+        ) : null}
+
+        {/* Glow line (thicker, lower opacity) */}
+        {pathD ? (
+          <Path d={pathD} fill="none" stroke={Colors.dark.accent} strokeWidth={6} strokeOpacity={0.15} strokeLinecap="round" />
+        ) : null}
+
+        {/* Main line */}
+        {pathD ? (
+          <Path d={pathD} fill="none" stroke={Colors.dark.accent} strokeWidth={2.5} strokeLinecap="round" />
+        ) : null}
+
+        {/* Last point dot */}
+        {lastValid && (
+          <>
+            <SvgCircle cx={lastValid.x} cy={lastValid.y} r={6} fill={Colors.dark.accent} />
+            <SvgCircle cx={lastValid.x} cy={lastValid.y} r={10} fill={Colors.dark.accent} fillOpacity={0.2} />
+          </>
+        )}
+
+        {/* Day labels */}
+        {labelPoints.map((p, i) => p.label ? (
+          <SvgText
+            key={i}
+            x={p.x}
+            y={height + 20}
+            textAnchor="middle"
+            fill={i === labelPoints.length - 1 ? Colors.dark.accent : 'rgba(255,255,255,0.35)'}
+            fontSize={10}
+            fontFamily="Rubik_500Medium"
+          >
+            {p.label}
+          </SvgText>
+        ) : null)}
+      </Svg>
+    </View>
   );
 }
 
+// ─── BMI Calculator ───────────────────────────────────────────────────────────
+
+function getBMICategory(bmi: number): { label: string; color: string } {
+  if (bmi < 18.5) return { label: 'Abaixo do peso', color: Colors.dark.carbs };
+  if (bmi < 25) return { label: 'Saudável', color: '#22C55E' };
+  if (bmi < 30) return { label: 'Sobrepeso', color: Colors.dark.warning };
+  return { label: 'Obesidade', color: Colors.dark.danger };
+}
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
-  const { allMeals, allCheckins, workouts, profile } = useApp();
+  const { allMeals, allCheckins, allWater, workouts, profile } = useApp();
   const [period, setPeriod] = useState<Period>('7d');
-  const [metric, setMetric] = useState<Metric>('calories');
+  const [metric, setMetric] = useState<Metric>('weight');
 
-  const days = period === '7d' ? 7 : 30;
-  const chartWidth = Dimensions.get('window').width - 64;
+  const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
+  const chartWidth = Dimensions.get('window').width - 48;
 
   const dateKeys = useMemo(() => {
     const keys: string[] = [];
@@ -86,68 +185,82 @@ export default function ProgressScreen() {
     return dateKeys.map(date => {
       switch (metric) {
         case 'calories':
-          return allMeals
-            .filter(m => m.date === date)
-            .reduce((s, m) => s + m.food.calories * m.servings, 0);
+          return allMeals.filter(m => m.date === date).reduce((s, m) => s + m.food.calories * m.servings, 0);
         case 'protein':
-          return allMeals
-            .filter(m => m.date === date)
-            .reduce((s, m) => s + m.food.protein * m.servings, 0);
+          return allMeals.filter(m => m.date === date).reduce((s, m) => s + m.food.protein * m.servings, 0);
         case 'weight': {
           const c = allCheckins.find(ch => ch.date === date);
           return c?.weight || 0;
         }
         case 'water': {
-          return 0;
+          const entry = allWater.find(w => w.date === date);
+          return entry ? entry.amount : 0;
         }
         default:
           return 0;
       }
     });
-  }, [dateKeys, metric, allMeals, allCheckins]);
+  }, [dateKeys, metric, allMeals, allCheckins, allWater]);
 
-  const filteredData = chartData.filter(v => v > 0);
-  const avg = filteredData.length > 0 ? Math.round(filteredData.reduce((a, b) => a + b, 0) / filteredData.length) : 0;
+  const validData = chartData.filter(v => v > 0);
+  const avg = validData.length > 0
+    ? Math.round(validData.reduce((a, b) => a + b, 0) / validData.length * 10) / 10
+    : 0;
   const currentMetric = METRICS.find(m => m.key === metric)!;
 
+  // Latest non-zero value for display
+  const latestValue = [...chartData].reverse().find(v => v > 0) ?? 0;
+
+  // Stats
   const totalWorkouts = workouts.filter(w => dateKeys.includes(w.date)).length;
   const totalCheckins = allCheckins.filter(c => dateKeys.includes(c.date)).length;
-  const avgCompletion = totalCheckins > 0
-    ? Math.round(allCheckins.filter(c => dateKeys.includes(c.date)).reduce((s, c) => {
-        const done = [c.workout, c.proteinHit, c.caloriesOnTarget, c.waterGoal, c.stepsGoal, c.sleep].filter(Boolean).length;
-        return s + (done / 6) * 100;
-      }, 0) / totalCheckins)
+
+  // Trend (compare last half vs first half)
+  const half = Math.floor(validData.length / 2);
+  const firstHalfAvg = validData.slice(0, half).reduce((a, b) => a + b, 0) / (half || 1);
+  const secondHalfAvg = validData.slice(half).reduce((a, b) => a + b, 0) / (validData.slice(half).length || 1);
+  const trendPct = firstHalfAvg > 0
+    ? Math.round(((secondHalfAvg - firstHalfAvg) / firstHalfAvg) * 100)
     : 0;
+
+  // BMI
+  const latestWeight = [...allCheckins].reverse().find(c => c.weight)?.weight ?? profile?.weight;
+  const bmi = latestWeight && profile?.height
+    ? Math.round((latestWeight / ((profile.height / 100) ** 2)) * 10) / 10
+    : null;
+  const bmiInfo = bmi ? getBMICategory(bmi) : null;
 
   const webTopInset = Platform.OS === 'web' ? 67 : 0;
 
   return (
     <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 8 + webTopInset, paddingBottom: 100 + (Platform.OS === 'web' ? 34 : 0) }]}
-        showsVerticalScrollIndicator={false}
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        <Text style={styles.title}>Progress</Text>
+      <LinearGradient
+        colors={['rgba(255,107,44,0.10)', 'transparent']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 0.35 }}
+      />
 
-        <View style={styles.periodRow}>
-          {(['7d', '30d'] as Period[]).map(p => (
-            <Pressable
-              key={p}
-              onPress={() => {
-                if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setPeriod(p);
-              }}
-              style={[styles.periodBtn, period === p && styles.periodBtnActive]}
-            >
-              <Text style={[styles.periodText, period === p && styles.periodTextActive]}>
-                {p === '7d' ? '7 Days' : '30 Days'}
-              </Text>
-            </Pressable>
-          ))}
+      <ScrollView
+        contentContainerStyle={[styles.scroll, {
+          paddingTop: insets.top + 16 + webTopInset,
+          paddingBottom: 100 + (Platform.OS === 'web' ? 34 : 0),
+        }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.title}>Progresso</Text>
+            <Text style={styles.titleSub}>Análise detalhada</Text>
+          </View>
+          <View style={styles.headerIcon}>
+            <Ionicons name="calendar-outline" size={20} color={Colors.dark.textSecondary} />
+          </View>
         </View>
 
-        <View style={styles.metricRow}>
+        {/* Metric tabs */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.metricTabsRow}>
           {METRICS.map(m => (
             <Pressable
               key={m.key}
@@ -155,46 +268,137 @@ export default function ProgressScreen() {
                 if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 setMetric(m.key);
               }}
-              style={[styles.metricBtn, metric === m.key && { backgroundColor: m.color + '20', borderColor: m.color }]}
+              style={[styles.metricTab, metric === m.key && styles.metricTabActive]}
             >
-              <Text style={[styles.metricText, metric === m.key && { color: m.color }]}>
+              <Text style={[styles.metricTabText, metric === m.key && styles.metricTabTextActive]}>
                 {m.label}
               </Text>
             </Pressable>
           ))}
+        </ScrollView>
+
+        {/* Chart Card */}
+        <View style={styles.chartCard}>
+          {/* Card header */}
+          <View style={styles.chartHeaderRow}>
+            <View>
+              <View style={styles.currentValueRow}>
+                <Text style={styles.currentValue}>{latestValue > 0 ? latestValue.toFixed(metric === 'water' ? 1 : 0) : '—'}</Text>
+                <Text style={styles.currentUnit}>{currentMetric.unit}</Text>
+              </View>
+              <Text style={styles.currentLabel}>{currentMetric.label.toUpperCase()} ATUAL</Text>
+            </View>
+            <View style={styles.periodBtns}>
+              {(['7d', '30d', '90d'] as Period[]).map(p => (
+                <Pressable
+                  key={p}
+                  onPress={() => {
+                    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setPeriod(p);
+                  }}
+                  style={[styles.periodBtn, period === p && styles.periodBtnActive]}
+                >
+                  <Text style={[styles.periodText, period === p && styles.periodTextActive]}>{p}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          {/* Chart */}
+          <GlowChart
+            data={chartData}
+            dates={dateKeys}
+            width={chartWidth}
+            height={160}
+            period={period}
+          />
         </View>
 
-        <GlassCard style={styles.chartCard}>
-          <View style={styles.chartHeader}>
-            <Text style={styles.chartTitle}>{currentMetric.label}</Text>
-            <Text style={[styles.chartAvg, { color: currentMetric.color }]}>
-              Avg: {avg} {currentMetric.unit}
-            </Text>
+        {/* Trend / motivation card */}
+        {validData.length >= 4 && (
+          <View style={styles.trendCard}>
+            <View style={styles.trendIconWrap}>
+              <Ionicons
+                name={trendPct >= 0 ? 'trending-up' : 'trending-down'}
+                size={18}
+                color={trendPct >= 0 ? '#22C55E' : Colors.dark.danger}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.trendTitle}>
+                {trendPct >= 0 ? 'Continue assim!' : 'Atenção!'}
+              </Text>
+              <Text style={styles.trendSub}>
+                {Math.abs(trendPct)}% {trendPct >= 0 ? 'acima' : 'abaixo'} da média neste período.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.dark.textTertiary} />
           </View>
-          <SimpleChart
-            data={metric === 'weight' ? chartData.map(v => v || 0) : chartData}
-            color={currentMetric.color}
-            width={chartWidth}
-            height={180}
-          />
-        </GlassCard>
+        )}
 
-        <View style={styles.statsRow}>
-          <GlassCard style={styles.statCard}>
-            <Ionicons name="barbell" size={24} color={Colors.dark.protein} />
-            <Text style={styles.statValue}>{totalWorkouts}</Text>
-            <Text style={styles.statLabel}>Workouts</Text>
-          </GlassCard>
-          <GlassCard style={styles.statCard}>
-            <Ionicons name="checkbox" size={24} color={Colors.dark.accent} />
-            <Text style={styles.statValue}>{totalCheckins}</Text>
-            <Text style={styles.statLabel}>Check-ins</Text>
-          </GlassCard>
-          <GlassCard style={styles.statCard}>
-            <Ionicons name="trending-up" size={24} color={Colors.dark.warning} />
-            <Text style={styles.statValue}>{avgCompletion}%</Text>
-            <Text style={styles.statLabel}>Avg Score</Text>
-          </GlassCard>
+        {/* Bottom stats */}
+        <View style={styles.statsGrid}>
+          {/* Meta card */}
+          <View style={styles.statCard}>
+            <View style={styles.statIconRow}>
+              <Ionicons name="flag-outline" size={14} color={Colors.dark.textTertiary} />
+              <Text style={styles.statCardLabel}>META</Text>
+            </View>
+            <Text style={styles.statCardValue}>
+              {metric === 'weight'
+                ? `${profile?.weight ?? '—'} kg`
+                : metric === 'calories'
+                ? `${profile?.targetCalories ?? '—'} kcal`
+                : metric === 'water'
+                ? `${profile?.targetWater ?? '—'} L`
+                : `${profile?.targetProtein ?? '—'} g`}
+            </Text>
+            <View style={styles.statCardBar}>
+              <View style={[styles.statCardBarFill, {
+                width: latestValue > 0 && profile
+                  ? `${Math.min(100, (latestValue / (
+                      metric === 'calories' ? profile.targetCalories :
+                      metric === 'protein' ? profile.targetProtein :
+                      metric === 'water' ? profile.targetWater :
+                      profile.weight
+                    )) * 100)}%`
+                  : '30%',
+              }]} />
+            </View>
+          </View>
+
+          {/* BMI card */}
+          <View style={styles.statCard}>
+            <View style={styles.statIconRow}>
+              <Ionicons name="body-outline" size={14} color={Colors.dark.textTertiary} />
+              <Text style={styles.statCardLabel}>IMC</Text>
+            </View>
+            <Text style={[styles.statCardValue, bmiInfo && { color: bmiInfo.color }]}>
+              {bmi ?? '—'}
+            </Text>
+            {bmiInfo && (
+              <Text style={[styles.statCardSubVal, { color: bmiInfo.color }]}>{bmiInfo.label}</Text>
+            )}
+          </View>
+        </View>
+
+        {/* Summary stats row */}
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCard}>
+            <Ionicons name="barbell-outline" size={20} color={Colors.dark.accent} />
+            <Text style={styles.summaryValue}>{totalWorkouts}</Text>
+            <Text style={styles.summaryLabel}>Treinos</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Ionicons name="checkmark-circle-outline" size={20} color={Colors.dark.accent} />
+            <Text style={styles.summaryValue}>{totalCheckins}</Text>
+            <Text style={styles.summaryLabel}>Check-ins</Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <Ionicons name="stats-chart-outline" size={20} color={Colors.dark.accent} />
+            <Text style={styles.summaryValue}>{avg > 0 ? avg : '—'}</Text>
+            <Text style={styles.summaryLabel}>Média</Text>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -202,97 +406,86 @@ export default function ProgressScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.dark.background,
+  container: { flex: 1, backgroundColor: Colors.dark.background },
+  scroll: { paddingHorizontal: 20, gap: 16 },
+
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
+  title: { fontSize: 28, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  titleSub: { fontSize: 13, fontFamily: 'Rubik_400Regular', color: Colors.dark.textTertiary, marginTop: 2 },
+  headerIcon: {
+    width: 40, height: 40, borderRadius: 12,
+    backgroundColor: Colors.dark.surface, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
   },
-  scroll: {
-    paddingHorizontal: 16,
-    gap: 16,
+
+  // Metric tabs
+  metricTabsRow: { gap: 8, paddingBottom: 4 },
+  metricTab: {
+    paddingHorizontal: 18, paddingVertical: 9, borderRadius: 22,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
   },
-  title: {
-    fontSize: 28,
-    fontFamily: 'Rubik_700Bold',
-    color: Colors.dark.text,
-  },
-  periodRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  periodBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.dark.surface,
-    borderWidth: 1,
-    borderColor: Colors.dark.surfaceBorder,
-  },
-  periodBtnActive: {
-    backgroundColor: Colors.dark.accentDim,
-    borderColor: Colors.dark.accent,
-  },
-  periodText: {
-    fontSize: 14,
-    fontFamily: 'Rubik_500Medium',
-    color: Colors.dark.textSecondary,
-  },
-  periodTextActive: {
-    color: Colors.dark.accent,
-  },
-  metricRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  metricBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: Colors.dark.surface,
-    borderWidth: 1,
-    borderColor: Colors.dark.surfaceBorder,
-    alignItems: 'center',
-  },
-  metricText: {
-    fontSize: 12,
-    fontFamily: 'Rubik_500Medium',
-    color: Colors.dark.textSecondary,
-  },
+  metricTabActive: { backgroundColor: Colors.dark.accent, borderColor: Colors.dark.accent },
+  metricTabText: { fontSize: 14, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textSecondary },
+  metricTabTextActive: { color: '#fff' },
+
+  // Chart card
   chartCard: {
-    gap: 12,
-    paddingVertical: 16,
+    backgroundColor: Colors.dark.surface, borderRadius: 24, padding: 20,
+    borderWidth: 1, borderColor: Colors.dark.surfaceBorder, gap: 8,
   },
-  chartHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  chartHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  currentValueRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  currentValue: { fontSize: 32, fontFamily: 'Rubik_700Bold', color: Colors.dark.text, lineHeight: 36 },
+  currentUnit: { fontSize: 14, fontFamily: 'Rubik_400Regular', color: Colors.dark.textSecondary, marginBottom: 4 },
+  currentLabel: {
+    fontSize: 10, fontFamily: 'Rubik_600SemiBold',
+    color: Colors.dark.textTertiary, letterSpacing: 1, marginTop: 2,
   },
-  chartTitle: {
-    fontSize: 16,
-    fontFamily: 'Rubik_600SemiBold',
-    color: Colors.dark.text,
+  periodBtns: { flexDirection: 'row', gap: 4 },
+  periodBtn: {
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
+    backgroundColor: Colors.dark.card, borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
   },
-  chartAvg: {
-    fontSize: 13,
-    fontFamily: 'Rubik_500Medium',
+  periodBtnActive: { backgroundColor: Colors.dark.accentDim, borderColor: Colors.dark.accent },
+  periodText: { fontSize: 12, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textTertiary },
+  periodTextActive: { color: Colors.dark.accent },
+
+  // Trend card
+  trendCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: Colors.dark.surface, borderRadius: 16, padding: 14,
+    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
   },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 10,
+  trendIconWrap: {
+    width: 38, height: 38, borderRadius: 12,
+    backgroundColor: 'rgba(34,197,94,0.12)', alignItems: 'center', justifyContent: 'center',
   },
+  trendTitle: { fontSize: 14, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  trendSub: { fontSize: 12, fontFamily: 'Rubik_400Regular', color: Colors.dark.textSecondary, marginTop: 1 },
+
+  // Stats grid
+  statsGrid: { flexDirection: 'row', gap: 12 },
   statCard: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 16,
+    flex: 1, backgroundColor: Colors.dark.surface, borderRadius: 18, padding: 16, gap: 6,
+    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
   },
-  statValue: {
-    fontSize: 22,
-    fontFamily: 'Rubik_700Bold',
-    color: Colors.dark.text,
+  statIconRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statCardLabel: {
+    fontSize: 10, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textTertiary, letterSpacing: 1,
   },
-  statLabel: {
-    fontSize: 11,
-    fontFamily: 'Rubik_400Regular',
-    color: Colors.dark.textTertiary,
+  statCardValue: { fontSize: 22, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  statCardSubVal: { fontSize: 12, fontFamily: 'Rubik_600SemiBold' },
+  statCardBar: {
+    height: 3, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 2, overflow: 'hidden',
   },
+  statCardBarFill: { height: '100%', backgroundColor: Colors.dark.accent, borderRadius: 2 },
+
+  // Summary row
+  summaryRow: { flexDirection: 'row', gap: 10 },
+  summaryCard: {
+    flex: 1, backgroundColor: Colors.dark.surface, borderRadius: 16, padding: 14,
+    alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
+  },
+  summaryValue: { fontSize: 20, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  summaryLabel: { fontSize: 10, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textTertiary, letterSpacing: 0.5 },
 });

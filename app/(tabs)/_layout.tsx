@@ -13,11 +13,11 @@ function NativeTabLayout() {
     <NativeTabs>
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: "house", selected: "house.fill" }} />
-        <Label>Today</Label>
+        <Label>Hoje</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="diary">
         <Icon sf={{ default: "fork.knife", selected: "fork.knife" }} />
-        <Label>Diary</Label>
+        <Label>Diário</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="checkin">
         <Icon sf={{ default: "checkmark.circle", selected: "checkmark.circle.fill" }} />
@@ -25,11 +25,15 @@ function NativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="workout">
         <Icon sf={{ default: "dumbbell", selected: "dumbbell.fill" }} />
-        <Label>Workout</Label>
+        <Label>Treino</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="progress">
         <Icon sf={{ default: "chart.line.uptrend.xyaxis", selected: "chart.line.uptrend.xyaxis" }} />
-        <Label>Progress</Label>
+        <Label>Progresso</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="assistant">
+        <Icon sf={{ default: "sparkles", selected: "sparkles.fill" }} />
+        <Label>IA</Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -68,7 +72,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Today",
+          title: "Hoje",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="home" size={size} color={color} />
           ),
@@ -77,7 +81,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="diary"
         options={{
-          title: "Diary",
+          title: "Diário",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="restaurant" size={size} color={color} />
           ),
@@ -95,7 +99,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="workout"
         options={{
-          title: "Workout",
+          title: "Treino",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="barbell" size={size} color={color} />
           ),
@@ -104,16 +108,25 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="progress"
         options={{
-          title: "Progress",
+          title: "Progresso",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="stats-chart" size={size} color={color} />
           ),
         }}
       />
       <Tabs.Screen
+        name="assistant"
+        options={{
+          title: "IA",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="sparkles" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
-          title: "Settings",
+          title: "Config.",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="settings" size={size} color={color} />
           ),

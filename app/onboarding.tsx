@@ -13,7 +13,25 @@ import { calculateTargets, UserProfile } from '@/lib/storage';
 type Step = 'sex' | 'age' | 'body' | 'activity' | 'goal';
 const STEPS: Step[] = ['sex', 'age', 'body', 'activity', 'goal'];
 
-function OptionButton({ label, selected, onPress, icon }: { label: string; selected: boolean; onPress: () => void; icon?: string }) {
+const ACTIVITY_OPTIONS = [
+  { value: 'sedentary' as const, label: 'Sedentário', sub: 'Pouco ou nenhum exercício', icon: 'bed-outline' },
+  { value: 'light' as const, label: 'Levemente Ativo', sub: '1–2 treinos por semana', icon: 'walk-outline' },
+  { value: 'moderate' as const, label: 'Moderadamente Ativo', sub: '3–5 treinos por semana', icon: 'bicycle-outline' },
+  { value: 'active' as const, label: 'Muito Ativo', sub: '6–7 treinos por semana', icon: 'barbell-outline' },
+  { value: 'very_active' as const, label: 'Extremamente Ativo', sub: 'Treino intenso 2× por dia', icon: 'flash-outline' },
+];
+
+const GOAL_OPTIONS = [
+  { value: 'cutting' as const, label: 'Cutting', sub: 'Perder gordura', icon: 'flame-outline' },
+  { value: 'maintenance' as const, label: 'Manutenção', sub: 'Manter a forma atual', icon: 'scale-outline' },
+  { value: 'bulking' as const, label: 'Bulking', sub: 'Ganhar massa muscular', icon: 'fitness-outline' },
+];
+
+function OptionCard({
+  label, sub, selected, onPress, icon,
+}: {
+  label: string; sub?: string; selected: boolean; onPress: () => void; icon?: string;
+}) {
   return (
     <Pressable
       onPress={() => {
@@ -21,18 +39,52 @@ function OptionButton({ label, selected, onPress, icon }: { label: string; selec
         onPress();
       }}
       style={({ pressed }) => [
-        styles.optionBtn,
-        selected && styles.optionSelected,
-        pressed && { opacity: 0.8 },
+        styles.optionCard,
+        selected && styles.optionCardSelected,
+        pressed && { opacity: 0.85 },
       ]}
     >
-      {icon ? <Ionicons name={icon as any} size={24} color={selected ? Colors.dark.accent : Colors.dark.textSecondary} /> : null}
-      <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{label}</Text>
+      {icon ? (
+        <View style={[styles.optionIconWrap, selected && styles.optionIconWrapSelected]}>
+          <Ionicons name={icon as any} size={22} color={selected ? Colors.dark.accent : Colors.dark.textSecondary} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>{label}</Text>
+        {sub ? <Text style={styles.optionSub}>{sub}</Text> : null}
+      </View>
+      <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+        {selected && <View style={styles.radioInner} />}
+      </View>
     </Pressable>
   );
 }
 
-function NumberInput({ value, onValueChange, min, max, step, unit }: { value: number; onValueChange: (v: number) => void; min: number; max: number; step: number; unit: string }) {
+function SexCard({ label, selected, onPress, icon }: { label: string; selected: boolean; onPress: () => void; icon: string }) {
+  return (
+    <Pressable
+      onPress={() => {
+        if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.sexCard,
+        selected && styles.sexCardSelected,
+        pressed && { opacity: 0.85 },
+      ]}
+    >
+      <View style={[styles.sexIconWrap, selected && styles.sexIconWrapSelected]}>
+        <Ionicons name={icon as any} size={32} color={selected ? Colors.dark.accent : Colors.dark.textTertiary} />
+      </View>
+      <Text style={[styles.sexLabel, selected && styles.sexLabelSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function NumberInput({ value, onValueChange, min, max, step, unit }: {
+  value: number; onValueChange: (v: number) => void;
+  min: number; max: number; step: number; unit: string;
+}) {
   const decrease = () => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onValueChange(Math.max(min, value - step));
@@ -45,14 +97,22 @@ function NumberInput({ value, onValueChange, min, max, step, unit }: { value: nu
   return (
     <View style={styles.numberRow}>
       <Pressable onPress={decrease} style={styles.numBtn}>
-        <Ionicons name="remove-circle" size={36} color={Colors.dark.accent} />
+        <LinearGradient
+          colors={['rgba(255,107,44,0.15)', 'rgba(255,107,44,0.05)']}
+          style={[StyleSheet.absoluteFill, { borderRadius: 18 }]}
+        />
+        <Ionicons name="remove" size={22} color={Colors.dark.accent} />
       </Pressable>
       <View style={styles.numDisplay}>
         <Text style={styles.numValue}>{value}</Text>
         <Text style={styles.numUnit}>{unit}</Text>
       </View>
       <Pressable onPress={increase} style={styles.numBtn}>
-        <Ionicons name="add-circle" size={36} color={Colors.dark.accent} />
+        <LinearGradient
+          colors={['rgba(255,107,44,0.15)', 'rgba(255,107,44,0.05)']}
+          style={[StyleSheet.absoluteFill, { borderRadius: 18 }]}
+        />
+        <Ionicons name="add" size={22} color={Colors.dark.accent} />
       </Pressable>
     </View>
   );
@@ -70,6 +130,7 @@ export default function OnboardingScreen() {
   const [goal, setGoal] = useState<'cutting' | 'maintenance' | 'bulking'>('maintenance');
 
   const currentStep = STEPS[stepIdx];
+  const progress = (stepIdx + 1) / STEPS.length;
 
   const next = () => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -105,58 +166,79 @@ export default function OnboardingScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + webTopInset }]}>
+      {/* Orange glow at top */}
       <LinearGradient
-        colors={['rgba(0, 229, 160, 0.08)', 'transparent']}
+        colors={['rgba(255, 107, 44, 0.12)', 'transparent']}
         style={StyleSheet.absoluteFill}
         start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 0.4 }}
+        end={{ x: 0.5, y: 0.45 }}
       />
 
+      {/* Header */}
       <View style={styles.header}>
         {stepIdx > 0 ? (
           <Pressable onPress={back} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color={Colors.dark.text} />
+            <Ionicons name="chevron-back" size={22} color={Colors.dark.text} />
           </Pressable>
-        ) : <View style={{ width: 40 }} />}
-        <View style={styles.progressDots}>
-          {STEPS.map((_, i) => (
-            <View key={i} style={[styles.dot, i <= stepIdx && styles.dotActive]} />
-          ))}
-        </View>
+        ) : (
+          <View style={{ width: 40 }} />
+        )}
+        <Text style={styles.stepLabel}>
+          {stepIdx + 1} / {STEPS.length}
+        </Text>
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      {/* Progress bar */}
+      <View style={styles.progressBarTrack}>
+        <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {currentStep === 'sex' && (
           <>
-            <Text style={styles.title}>What's your biological sex?</Text>
-            <Text style={styles.subtitle}>Used to calculate your basal metabolic rate</Text>
-            <View style={styles.options}>
-              <OptionButton label="Male" selected={sex === 'male'} onPress={() => setSex('male')} icon="male" />
-              <OptionButton label="Female" selected={sex === 'female'} onPress={() => setSex('female')} icon="female" />
+            <Text style={styles.title}>Sexo Biológico</Text>
+            <Text style={styles.subtitle}>Usado para calcular sua taxa metabólica basal</Text>
+            <View style={styles.sexRow}>
+              <SexCard
+                label="Masculino"
+                selected={sex === 'male'}
+                onPress={() => setSex('male')}
+                icon="male"
+              />
+              <SexCard
+                label="Feminino"
+                selected={sex === 'female'}
+                onPress={() => setSex('female')}
+                icon="female"
+              />
             </View>
           </>
         )}
 
         {currentStep === 'age' && (
           <>
-            <Text style={styles.title}>How old are you?</Text>
-            <Text style={styles.subtitle}>Age affects your daily calorie needs</Text>
-            <NumberInput value={age} onValueChange={setAge} min={14} max={80} step={1} unit="years" />
+            <Text style={styles.title}>Qual a sua idade?</Text>
+            <Text style={styles.subtitle}>A idade influencia suas necessidades calóricas diárias</Text>
+            <NumberInput value={age} onValueChange={setAge} min={14} max={80} step={1} unit="anos" />
           </>
         )}
 
         {currentStep === 'body' && (
           <>
-            <Text style={styles.title}>Your measurements</Text>
-            <Text style={styles.subtitle}>Height and weight for accurate targets</Text>
+            <Text style={styles.title}>Suas Medidas</Text>
+            <Text style={styles.subtitle}>Altura e peso para metas mais precisas</Text>
             <View style={styles.bodyInputs}>
               <GlassCard style={styles.bodyCard}>
-                <Text style={styles.bodyLabel}>Height</Text>
+                <Text style={styles.bodyLabel}>Altura</Text>
                 <NumberInput value={height} onValueChange={setHeight} min={140} max={220} step={1} unit="cm" />
               </GlassCard>
               <GlassCard style={styles.bodyCard}>
-                <Text style={styles.bodyLabel}>Weight</Text>
+                <Text style={styles.bodyLabel}>Peso</Text>
                 <NumberInput value={weight} onValueChange={setWeight} min={40} max={200} step={1} unit="kg" />
               </GlassCard>
             </View>
@@ -165,26 +247,40 @@ export default function OnboardingScreen() {
 
         {currentStep === 'activity' && (
           <>
-            <Text style={styles.title}>Activity level</Text>
-            <Text style={styles.subtitle}>How active are you during the week?</Text>
+            <Text style={styles.title}>
+              Nível de{'\n'}<Text style={styles.titleAccent}>Atividade</Text>
+            </Text>
+            <Text style={styles.subtitle}>Selecione o que melhor descreve sua rotina semanal</Text>
             <View style={styles.options}>
-              <OptionButton label="Sedentary" selected={activity === 'sedentary'} onPress={() => setActivity('sedentary')} />
-              <OptionButton label="Light (1-2x/week)" selected={activity === 'light'} onPress={() => setActivity('light')} />
-              <OptionButton label="Moderate (3-5x/week)" selected={activity === 'moderate'} onPress={() => setActivity('moderate')} />
-              <OptionButton label="Active (6-7x/week)" selected={activity === 'active'} onPress={() => setActivity('active')} />
-              <OptionButton label="Very Active (2x/day)" selected={activity === 'very_active'} onPress={() => setActivity('very_active')} />
+              {ACTIVITY_OPTIONS.map(opt => (
+                <OptionCard
+                  key={opt.value}
+                  label={opt.label}
+                  sub={opt.sub}
+                  icon={opt.icon}
+                  selected={activity === opt.value}
+                  onPress={() => setActivity(opt.value)}
+                />
+              ))}
             </View>
           </>
         )}
 
         {currentStep === 'goal' && (
           <>
-            <Text style={styles.title}>What's your goal?</Text>
-            <Text style={styles.subtitle}>We'll adjust calories and macros accordingly</Text>
+            <Text style={styles.title}>Seu Objetivo</Text>
+            <Text style={styles.subtitle}>Isso nos ajuda a personalizar suas metas</Text>
             <View style={styles.options}>
-              <OptionButton label="Cutting (-15% cals)" selected={goal === 'cutting'} onPress={() => setGoal('cutting')} icon="trending-down" />
-              <OptionButton label="Maintenance" selected={goal === 'maintenance'} onPress={() => setGoal('maintenance')} icon="remove" />
-              <OptionButton label="Bulking (+10% cals)" selected={goal === 'bulking'} onPress={() => setGoal('bulking')} icon="trending-up" />
+              {GOAL_OPTIONS.map(opt => (
+                <OptionCard
+                  key={opt.value}
+                  label={opt.label}
+                  sub={opt.sub}
+                  icon={opt.icon}
+                  selected={goal === opt.value}
+                  onPress={() => setGoal(opt.value)}
+                />
+              ))}
             </View>
           </>
         )}
@@ -193,18 +289,21 @@ export default function OnboardingScreen() {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + (Platform.OS === 'web' ? 34 : 0) }]}>
         <Pressable
           onPress={next}
-          style={({ pressed }) => [styles.nextBtn, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
+          style={({ pressed }) => [
+            styles.nextBtn,
+            pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] },
+          ]}
         >
           <LinearGradient
-            colors={[Colors.dark.accent, '#00C48C']}
+            colors={['#FF6B2C', '#E55A20']}
             style={StyleSheet.absoluteFill}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
           />
           <Text style={styles.nextText}>
-            {stepIdx === STEPS.length - 1 ? 'Start Tracking' : 'Continue'}
+            {stepIdx === STEPS.length - 1 ? 'Começar' : 'Continuar'}
           </Text>
-          <Ionicons name="arrow-forward" size={20} color="#000" />
+          <Ionicons name="arrow-forward" size={20} color="#fff" />
         </Pressable>
       </View>
     </View>
@@ -228,62 +327,152 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  progressDots: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  dotActive: {
-    backgroundColor: Colors.dark.accent,
-    width: 24,
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 32,
-    flexGrow: 1,
-  },
-  title: {
-    fontSize: 28,
-    fontFamily: 'Rubik_600SemiBold',
-    color: Colors.dark.text,
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 15,
-    fontFamily: 'Rubik_400Regular',
-    color: Colors.dark.textSecondary,
-    marginBottom: 32,
-  },
-  options: {
-    gap: 12,
-  },
-  optionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 18,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: Colors.dark.surface,
     borderWidth: 1,
     borderColor: Colors.dark.surfaceBorder,
   },
-  optionSelected: {
-    borderColor: Colors.dark.accent,
-    backgroundColor: Colors.dark.accentDim,
-  },
-  optionText: {
-    fontSize: 16,
+  stepLabel: {
+    fontSize: 13,
     fontFamily: 'Rubik_500Medium',
+    color: Colors.dark.textTertiary,
+  },
+  progressBarTrack: {
+    height: 3,
+    marginHorizontal: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: Colors.dark.accent,
+    borderRadius: 4,
+    shadowColor: Colors.dark.accent,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+  },
+  content: {
+    paddingHorizontal: 24,
+    paddingTop: 32,
+    paddingBottom: 32,
+    flexGrow: 1,
+  },
+  title: {
+    fontSize: 30,
+    fontFamily: 'Rubik_700Bold',
+    color: Colors.dark.text,
+    marginBottom: 8,
+    lineHeight: 36,
+  },
+  titleAccent: {
+    color: Colors.dark.accent,
+  },
+  subtitle: {
+    fontSize: 14,
+    fontFamily: 'Rubik_400Regular',
+    color: Colors.dark.textSecondary,
+    marginBottom: 28,
+  },
+  options: {
+    gap: 12,
+  },
+  optionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: Colors.dark.surface,
+    borderWidth: 1,
+    borderColor: Colors.dark.surfaceBorder,
+  },
+  optionCardSelected: {
+    backgroundColor: Colors.dark.accentDim,
+    borderColor: Colors.dark.accent,
+  },
+  optionIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionIconWrapSelected: {
+    backgroundColor: 'rgba(255, 107, 44, 0.20)',
+  },
+  optionLabel: {
+    fontSize: 15,
+    fontFamily: 'Rubik_600SemiBold',
     color: Colors.dark.textSecondary,
   },
-  optionTextSelected: {
+  optionLabelSelected: {
+    color: Colors.dark.accent,
+  },
+  optionSub: {
+    fontSize: 12,
+    fontFamily: 'Rubik_400Regular',
+    color: Colors.dark.textTertiary,
+    marginTop: 2,
+  },
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: Colors.dark.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterSelected: {
+    borderColor: Colors.dark.accent,
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.dark.accent,
+  },
+  sexRow: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  sexCard: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 32,
+    borderRadius: 20,
+    backgroundColor: Colors.dark.surface,
+    borderWidth: 1,
+    borderColor: Colors.dark.surfaceBorder,
+  },
+  sexCardSelected: {
+    backgroundColor: Colors.dark.accentDim,
+    borderColor: Colors.dark.accent,
+  },
+  sexIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sexIconWrapSelected: {
+    backgroundColor: 'rgba(255, 107, 44, 0.20)',
+  },
+  sexLabel: {
+    fontSize: 15,
+    fontFamily: 'Rubik_600SemiBold',
+    color: Colors.dark.textSecondary,
+  },
+  sexLabelSelected: {
     color: Colors.dark.accent,
   },
   numberRow: {
@@ -291,18 +480,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 24,
-    paddingVertical: 16,
+    paddingVertical: 24,
   },
   numBtn: {
-    padding: 4,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.dark.accentGlow,
   },
   numDisplay: {
     alignItems: 'center',
-    minWidth: 100,
+    minWidth: 110,
   },
   numValue: {
-    fontSize: 48,
-    fontFamily: 'Rubik_600SemiBold',
+    fontSize: 54,
+    fontFamily: 'Rubik_700Bold',
     color: Colors.dark.text,
   },
   numUnit: {
@@ -316,11 +512,12 @@ const styles = StyleSheet.create({
   },
   bodyCard: {
     gap: 4,
+    paddingVertical: 8,
   },
   bodyLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: 'Rubik_500Medium',
-    color: Colors.dark.textSecondary,
+    color: Colors.dark.textTertiary,
     textAlign: 'center',
   },
   footer: {
@@ -333,12 +530,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     height: 56,
-    borderRadius: 16,
+    borderRadius: 18,
     overflow: 'hidden',
   },
   nextText: {
     fontSize: 17,
     fontFamily: 'Rubik_600SemiBold',
-    color: '#000',
+    color: '#fff',
   },
 });

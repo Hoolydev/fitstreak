@@ -46,9 +46,9 @@ export default function TodayScreen() {
       >
         <View style={styles.greetingRow}>
           <View>
-            <Text style={styles.greeting}>Today</Text>
+            <Text style={styles.greeting}>Hoje</Text>
             <Text style={styles.dateText}>
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+              {new Date().toLocaleDateString('pt-BR', { weekday: 'long', month: 'short', day: 'numeric' })}
             </Text>
           </View>
           {streak > 0 && (
@@ -71,26 +71,26 @@ export default function TodayScreen() {
             />
             <View style={styles.calInfo}>
               <Text style={styles.remainingLabel}>
-                {remaining > 0 ? 'Remaining' : 'Over'}
+                {remaining > 0 ? 'Restante' : 'Excedido'}
               </Text>
               <Text style={[styles.remainingValue, remaining < 0 && { color: Colors.dark.danger }]}>
                 {Math.abs(Math.round(remaining))} kcal
               </Text>
               <Text style={styles.targetLabel}>
-                Goal: {profile.targetCalories} kcal
+                Meta: {profile.targetCalories} kcal
               </Text>
             </View>
           </View>
           <View style={styles.macros}>
-            <MacroBar label="Protein" current={totalProtein} target={profile.targetProtein} color={Colors.dark.protein} />
-            <MacroBar label="Carbs" current={totalCarbs} target={profile.targetCarbs} color={Colors.dark.carbs} />
-            <MacroBar label="Fat" current={totalFat} target={profile.targetFat} color={Colors.dark.fat} />
+            <MacroBar label="Proteína" current={totalProtein} target={profile.targetProtein} color={Colors.dark.protein} />
+            <MacroBar label="Carboidratos" current={totalCarbs} target={profile.targetCarbs} color={Colors.dark.carbs} />
+            <MacroBar label="Gordura" current={totalFat} target={profile.targetFat} color={Colors.dark.fat} />
           </View>
         </GlassCard>
 
         <View style={styles.quickActions}>
-          <QuickActionBtn icon="add" label="Meal" onPress={() => router.push('/(tabs)/diary')} color={Colors.dark.accent} />
-          <QuickActionBtn icon="fitness" label="Workout" onPress={() => router.push('/(tabs)/workout')} color={Colors.dark.protein} />
+          <QuickActionBtn icon="add" label="Refeição" onPress={() => router.push('/(tabs)/diary')} color={Colors.dark.accent} />
+          <QuickActionBtn icon="fitness" label="Treino" onPress={() => router.push('/(tabs)/workout')} color={Colors.dark.protein} />
           <QuickActionBtn icon="checkbox" label="Check-in" onPress={() => router.push('/(tabs)/checkin')} color={Colors.dark.streak} />
         </View>
 
@@ -98,7 +98,7 @@ export default function TodayScreen() {
           <GlassCard style={styles.halfCard}>
             <View style={styles.halfHeader}>
               <Ionicons name="water" size={20} color={Colors.dark.water} />
-              <Text style={styles.halfTitle}>Water</Text>
+              <Text style={styles.halfTitle}>Água</Text>
             </View>
             <Text style={styles.halfValue}>
               <Text style={{ color: Colors.dark.water }}>{todayWater.toFixed(1)}</Text>
@@ -120,7 +120,7 @@ export default function TodayScreen() {
           <GlassCard style={styles.halfCard}>
             <View style={styles.halfHeader}>
               <MaterialCommunityIcons name="shoe-print" size={20} color={Colors.dark.warning} />
-              <Text style={styles.halfTitle}>Steps</Text>
+              <Text style={styles.halfTitle}>Passos</Text>
             </View>
             <Text style={styles.halfValue}>
               <Text style={{ color: Colors.dark.warning }}>{todaySteps.toLocaleString()}</Text>
@@ -133,7 +133,7 @@ export default function TodayScreen() {
         </View>
 
         <GlassCard style={styles.weekCard}>
-          <Text style={styles.weekTitle}>This Week</Text>
+          <Text style={styles.weekTitle}>Esta Semana</Text>
           <WeekDots />
         </GlassCard>
       </ScrollView>
@@ -160,7 +160,7 @@ function QuickActionBtn({ icon, label, onPress, color }: { icon: string; label: 
 
 function WeekDots() {
   const { allCheckins } = useApp();
-  const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const days = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
   const today = new Date();
   const dayOfWeek = today.getDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;

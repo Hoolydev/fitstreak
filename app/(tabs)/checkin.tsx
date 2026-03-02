@@ -17,12 +17,12 @@ interface CheckItem {
 }
 
 const CHECK_ITEMS: CheckItem[] = [
-  { key: 'workout', label: 'Workout done', icon: 'fitness', iconSet: 'ion', color: Colors.dark.protein },
-  { key: 'proteinHit', label: 'Protein target hit', icon: 'flash', iconSet: 'ion', color: Colors.dark.accent },
-  { key: 'caloriesOnTarget', label: 'Calories on target', icon: 'flame', iconSet: 'ion', color: Colors.dark.streak },
-  { key: 'waterGoal', label: 'Water goal reached', icon: 'water', iconSet: 'ion', color: Colors.dark.water },
-  { key: 'stepsGoal', label: 'Steps goal reached', icon: 'shoe-print', iconSet: 'mci', color: Colors.dark.warning },
-  { key: 'sleep', label: 'Good sleep (7+ hrs)', icon: 'bed', iconSet: 'ion', color: '#A78BFA' },
+  { key: 'workout', label: 'Treino realizado', icon: 'fitness', iconSet: 'ion', color: Colors.dark.protein },
+  { key: 'proteinHit', label: 'Meta de proteína atingida', icon: 'flash', iconSet: 'ion', color: Colors.dark.accent },
+  { key: 'caloriesOnTarget', label: 'Calorias dentro da meta', icon: 'flame', iconSet: 'ion', color: Colors.dark.streak },
+  { key: 'waterGoal', label: 'Meta de água atingida', icon: 'water', iconSet: 'ion', color: Colors.dark.water },
+  { key: 'stepsGoal', label: 'Meta de passos atingida', icon: 'shoe-print', iconSet: 'mci', color: Colors.dark.warning },
+  { key: 'sleep', label: 'Boa noite de sono (7h+)', icon: 'bed', iconSet: 'ion', color: '#A78BFA' },
 ];
 
 export default function CheckinScreen() {
@@ -94,28 +94,28 @@ export default function CheckinScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <Text style={styles.title}>Daily Check-in</Text>
+        <Text style={styles.title}>Check-in Diário</Text>
 
         <View style={styles.streakRow}>
           <GlassCard style={styles.streakCard}>
             <Ionicons name="flame" size={28} color={Colors.dark.streak} />
             <Text style={styles.streakNum}>{streak}</Text>
-            <Text style={styles.streakLabel}>Day Streak</Text>
+            <Text style={styles.streakLabel}>Dias Seguidos</Text>
           </GlassCard>
           <GlassCard style={styles.streakCard}>
             <Ionicons name="trophy" size={28} color={Colors.dark.warning} />
             <Text style={styles.streakNum}>{weeklyDays}/7</Text>
-            <Text style={styles.streakLabel}>This Week</Text>
+            <Text style={styles.streakLabel}>Esta Semana</Text>
           </GlassCard>
           <GlassCard style={styles.streakCard}>
             <Ionicons name="checkmark-done" size={28} color={Colors.dark.accent} />
             <Text style={styles.streakNum}>{pct}%</Text>
-            <Text style={styles.streakLabel}>Today</Text>
+            <Text style={styles.streakLabel}>Hoje</Text>
           </GlassCard>
         </View>
 
         <GlassCard style={styles.checklistCard}>
-          <Text style={styles.checklistTitle}>Today's Checklist</Text>
+          <Text style={styles.checklistTitle}>Lista de Hoje</Text>
           {CHECK_ITEMS.map(item => (
             <Pressable
               key={item.key}
@@ -142,7 +142,7 @@ export default function CheckinScreen() {
         <GlassCard style={styles.weightCard}>
           <View style={styles.weightHeader}>
             <Ionicons name="scale" size={20} color={Colors.dark.textSecondary} />
-            <Text style={styles.weightTitle}>Weight (optional)</Text>
+            <Text style={styles.weightTitle}>Peso (opcional)</Text>
           </View>
           <View style={styles.weightRow}>
             <TextInput

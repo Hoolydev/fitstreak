@@ -9,7 +9,37 @@ const KEYS = {
   WATER: 'fitstreak_water',
   STEPS: 'fitstreak_steps',
   CUSTOM_FOODS: 'fitstreak_custom_foods',
+  AUTH_TOKEN: 'fitstreak_auth_token',
+  USER_ID: 'fitstreak_user_id',
+  NOTIFICATION_PREFS: 'fitstreak_notification_prefs',
 } as const;
+
+export async function getAuthToken(): Promise<string | null> {
+  return AsyncStorage.getItem(KEYS.AUTH_TOKEN);
+}
+
+export async function saveAuthToken(token: string, userId: string): Promise<void> {
+  await Promise.all([
+    AsyncStorage.setItem(KEYS.AUTH_TOKEN, token),
+    AsyncStorage.setItem(KEYS.USER_ID, userId),
+  ]);
+}
+
+export async function getNotificationPrefs(): Promise<import('./notifications').NotificationPrefs | null> {
+  const data = await AsyncStorage.getItem(KEYS.NOTIFICATION_PREFS);
+  return data ? JSON.parse(data) : null;
+}
+
+export async function saveNotificationPrefs(prefs: import('./notifications').NotificationPrefs): Promise<void> {
+  await AsyncStorage.setItem(KEYS.NOTIFICATION_PREFS, JSON.stringify(prefs));
+}
+
+export async function clearAuthToken(): Promise<void> {
+  await Promise.all([
+    AsyncStorage.removeItem(KEYS.AUTH_TOKEN),
+    AsyncStorage.removeItem(KEYS.USER_ID),
+  ]);
+}
 
 export interface UserProfile {
   sex: 'male' | 'female';
@@ -214,11 +244,19 @@ export async function deleteWorkout(id: string): Promise<void> {
   await AsyncStorage.setItem(KEYS.WORKOUTS, JSON.stringify(filtered));
 }
 
-export async function getWater(date: string): Promise<number> {
+export async function getAllWater(): Promise<WaterEntry[]> {
   const data = await AsyncStorage.getItem(KEYS.WATER);
-  const all: WaterEntry[] = data ? JSON.parse(data) : [];
+  return data ? JSON.parse(data) : [];
+}
+
+export async function getWater(date: string): Promise<number> {
+  const all = await getAllWater();
   const entry = all.find((w) => w.date === date);
   return entry ? entry.amount : 0;
+}
+
+export async function clearAllData(): Promise<void> {
+  await AsyncStorage.multiRemove(Object.values(KEYS) as string[]);
 }
 
 export async function saveWater(date: string, amount: number): Promise<void> {
@@ -330,3 +368,25 @@ export const COMMON_EXERCISES = [
   'Leg Curl', 'Leg Extension', 'Calf Raise', 'Plank',
   'Romanian Deadlift', 'Hip Thrust', 'Face Pull', 'Lateral Raise',
 ];
+
+// ─── AI API Keys ───────────────────────────────────────────────────────────
+
+const AI_KEYS_KEY = 'fitstreak_ai_keys';
+
+export interface AIKeys {
+  geminiKey: string;
+  openaiKey: string;
+}
+
+export async function getAIKeys(): Promise<AIKeys | null> {
+  try {
+    const raw = await AsyncStorage.getItem(AI_KEYS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAIKeys(keys: AIKeys): Promise<void> {
+  await AsyncStorage.setItem(AI_KEYS_KEY, JSON.stringify(keys));
+}

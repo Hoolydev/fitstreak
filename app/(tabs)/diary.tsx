@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal, FlatList, Platform, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Modal, FlatList, Platform, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import Colors from '@/constants/colors';
 import { GlassCard } from '@/components/GlassCard';
 import { useApp } from '@/lib/context';
-import { FoodItem, MealEntry, COMMON_FOODS, generateId, getDateKey } from '@/lib/storage';
+import { FoodItem, MealEntry, generateId, getDateKey, getAIKeys } from '@/lib/storage';
+import { TACO_FOODS } from '@/constants/taco-foods';
+import { analyzeFoodPhoto, FoodAnalysisResult } from '@/lib/ai';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -18,10 +21,10 @@ const MEAL_ICONS: Record<MealType, string> = {
 };
 
 const MEAL_LABELS: Record<MealType, string> = {
-  breakfast: 'Breakfast',
-  lunch: 'Lunch',
-  dinner: 'Dinner',
-  snack: 'Snack',
+  breakfast: 'Café da Manhã',
+  lunch: 'Almoço',
+  dinner: 'Jantar',
+  snack: 'Lanche',
 };
 
 export default function DiaryScreen() {
@@ -40,6 +43,11 @@ export default function DiaryScreen() {
   const [customFat, setCustomFat] = useState('');
   const [customServing, setCustomServing] = useState('100');
   const [customUnit, setCustomUnit] = useState('g');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [photoResults, setPhotoResults] = useState<FoodAnalysisResult[]>([]);
+  const [photoGrams, setPhotoGrams] = useState<Record<number, number>>({});
+  const [photoSelected, setPhotoSelected] = useState<Record<number, boolean>>({});
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
 
   if (!profile) return null;
 
@@ -50,10 +58,89 @@ export default function DiaryScreen() {
 
   const totalCals = todayMeals.reduce((s, m) => s + m.food.calories * m.servings, 0);
 
-  const allFoods = [...COMMON_FOODS, ...customFoods];
+  const allFoods = [...TACO_FOODS, ...customFoods];
   const filteredFoods = searchQuery.length > 0
     ? allFoods.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : allFoods;
+
+  const handleCameraAnalysis = async () => {
+    const keys = await getAIKeys();
+    if (!keys?.geminiKey) {
+      Alert.alert('Chave não configurada', 'Configure sua Gemini API Key nas Configurações antes de usar a análise de foto.');
+      return;
+    }
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permissão necessária', 'Permita o acesso à câmera/galeria para analisar fotos.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      base64: true,
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0].base64) return;
+
+    const asset = result.assets[0];
+    const base64 = asset.base64!;
+    const mimeType = asset.mimeType ?? 'image/jpeg';
+
+    setAnalyzing(true);
+    setShowAddModal(false);
+    try {
+      const items = await analyzeFoodPhoto(base64, mimeType, TACO_FOODS, keys.geminiKey);
+      if (items.length === 0) {
+        Alert.alert('Nenhum alimento identificado', 'Tente uma foto mais clara com boa iluminação.');
+        setShowAddModal(true);
+        return;
+      }
+      const gramsMap: Record<number, number> = {};
+      const selectedMap: Record<number, boolean> = {};
+      items.forEach((item, i) => {
+        gramsMap[i] = item.estimatedGrams;
+        selectedMap[i] = true;
+      });
+      setPhotoResults(items);
+      setPhotoGrams(gramsMap);
+      setPhotoSelected(selectedMap);
+      setShowPhotoModal(true);
+    } catch (e: any) {
+      Alert.alert('Erro na análise', e.message ?? 'Não foi possível analisar a foto.');
+      setShowAddModal(true);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const confirmPhotoResults = async () => {
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const selected = photoResults.filter((_, i) => photoSelected[i]);
+    for (const item of selected) {
+      const idx = photoResults.indexOf(item);
+      const grams = photoGrams[idx] ?? item.estimatedGrams;
+      const factor = grams / (item.estimatedGrams || 100);
+      const food: FoodItem = {
+        id: item.tacoMatch?.id ?? generateId(),
+        name: item.name,
+        calories: Math.round(item.calories * factor),
+        protein: Math.round(item.protein * factor * 10) / 10,
+        carbs: Math.round(item.carbs * factor * 10) / 10,
+        fat: Math.round(item.fat * factor * 10) / 10,
+        servingSize: grams,
+        servingUnit: 'g',
+      };
+      const entry: MealEntry = {
+        id: generateId(),
+        date: getDateKey(),
+        mealType: selectedMealType,
+        food,
+        servings: 1,
+      };
+      await addMeal(entry);
+    }
+    setShowPhotoModal(false);
+  };
 
   const openAdd = (type: MealType) => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -123,7 +210,7 @@ export default function DiaryScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       >
-        <Text style={styles.title}>Food Diary</Text>
+        <Text style={styles.title}>Diário Alimentar</Text>
         <Text style={styles.subtitle}>
           {Math.round(totalCals)} / {profile.targetCalories} kcal today
         </Text>
@@ -158,7 +245,7 @@ export default function DiaryScreen() {
               style={({ pressed }) => [styles.addFoodBtn, pressed && { opacity: 0.7 }]}
             >
               <Ionicons name="add" size={18} color={Colors.dark.accent} />
-              <Text style={styles.addFoodText}>Add food</Text>
+              <Text style={styles.addFoodText}>Adicionar alimento</Text>
             </Pressable>
           </GlassCard>
         ))}
@@ -181,7 +268,7 @@ export default function DiaryScreen() {
                 <GlassCard>
                   <Text style={styles.selectedFoodName}>{selectedFood.name}</Text>
                   <Text style={styles.selectedFoodInfo}>
-                    Per {selectedFood.servingSize}{selectedFood.servingUnit}:
+                    Por {selectedFood.servingSize}{selectedFood.servingUnit}:
                     {' '}{selectedFood.calories} kcal
                     {' \u00B7 P: '}{selectedFood.protein}g
                     {' \u00B7 C: '}{selectedFood.carbs}g
@@ -189,7 +276,7 @@ export default function DiaryScreen() {
                   </Text>
                 </GlassCard>
                 <View style={styles.servingRow}>
-                  <Text style={styles.servingLabel}>Servings</Text>
+                  <Text style={styles.servingLabel}>Porções</Text>
                   <View style={styles.servingInput}>
                     <Pressable onPress={() => {
                       const v = Math.max(0.5, (parseFloat(servings) || 1) - 0.5);
@@ -212,18 +299,18 @@ export default function DiaryScreen() {
                   </View>
                 </View>
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Total</Text>
+                  <Text style={styles.totalLabel}>Total (kcal)</Text>
                   <Text style={styles.totalValue}>
                     {Math.round(selectedFood.calories * (parseFloat(servings) || 1))} kcal
                   </Text>
                 </View>
                 <View style={styles.confirmBtns}>
                   <Pressable onPress={() => setSelectedFood(null)} style={styles.cancelBtn}>
-                    <Text style={styles.cancelBtnText}>Back</Text>
+                    <Text style={styles.cancelBtnText}>Voltar</Text>
                   </Pressable>
                   <Pressable onPress={confirmAdd} style={styles.confirmBtn}>
                     <Ionicons name="checkmark" size={20} color="#000" />
-                    <Text style={styles.confirmBtnText}>Add</Text>
+                    <Text style={styles.confirmBtnText}>Adicionar</Text>
                   </Pressable>
                 </View>
               </View>
@@ -234,7 +321,7 @@ export default function DiaryScreen() {
                     <Ionicons name="search" size={18} color={Colors.dark.textTertiary} />
                     <TextInput
                       style={styles.searchInput}
-                      placeholder="Search foods..."
+                      placeholder="Buscar alimentos..."
                       placeholderTextColor={Colors.dark.textTertiary}
                       value={searchQuery}
                       onChangeText={setSearchQuery}
@@ -246,6 +333,15 @@ export default function DiaryScreen() {
                       </Pressable>
                     )}
                   </View>
+                  <Pressable
+                    onPress={handleCameraAnalysis}
+                    style={[styles.customBtn, { backgroundColor: Colors.dark.surface }]}
+                  >
+                    {analyzing
+                      ? <ActivityIndicator size="small" color={Colors.dark.accent} />
+                      : <Ionicons name="camera" size={20} color={Colors.dark.accent} />
+                    }
+                  </Pressable>
                   <Pressable
                     onPress={() => { setShowAddModal(false); setShowCustomModal(true); }}
                     style={styles.customBtn}
@@ -265,7 +361,7 @@ export default function DiaryScreen() {
                         <Text style={styles.foodListName} numberOfLines={1}>{item.name}</Text>
                         <Text style={styles.foodListMeta}>
                           {item.calories} kcal / {item.servingSize}{item.servingUnit}
-                          {item.isCustom ? ' \u00B7 Custom' : ''}
+                          {item.isCustom ? ' \u00B7 Personalizado' : ''}
                         </Text>
                       </View>
                       <Text style={styles.foodListCals}>{item.calories}</Text>
@@ -276,7 +372,7 @@ export default function DiaryScreen() {
                   ListEmptyComponent={
                     <View style={styles.emptyList}>
                       <Ionicons name="search" size={40} color={Colors.dark.textTertiary} />
-                      <Text style={styles.emptyText}>No foods found</Text>
+                      <Text style={styles.emptyText}>Nenhum alimento encontrado</Text>
                     </View>
                   }
                 />
@@ -286,32 +382,98 @@ export default function DiaryScreen() {
         </View>
       </Modal>
 
+      <Modal visible={showPhotoModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { paddingTop: insets.top + 16 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Alimentos Identificados</Text>
+              <Pressable onPress={() => setShowPhotoModal(false)}>
+                <Ionicons name="close" size={28} color={Colors.dark.text} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 40 }}>
+              {photoResults.map((item, i) => {
+                const grams = photoGrams[i] ?? item.estimatedGrams;
+                const factor = grams / (item.estimatedGrams || 100);
+                const selected = photoSelected[i] ?? true;
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => setPhotoSelected(prev => ({ ...prev, [i]: !selected }))}
+                    style={[styles.photoItem, !selected && styles.photoItemDisabled]}
+                  >
+                    <View style={styles.photoItemHeader}>
+                      <View style={[styles.photoCheckbox, selected && styles.photoCheckboxDone]}>
+                        {selected && <Ionicons name="checkmark" size={14} color="#000" />}
+                      </View>
+                      <Text style={styles.photoItemName} numberOfLines={2}>{item.name}</Text>
+                      {item.tacoMatch && (
+                        <View style={styles.tacoBadge}>
+                          <Text style={styles.tacoBadgeText}>TACO</Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.photoGramsRow}>
+                      <Pressable
+                        onPress={() => setPhotoGrams(prev => ({ ...prev, [i]: Math.max(10, (prev[i] ?? item.estimatedGrams) - 10) }))}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="remove-circle" size={28} color={Colors.dark.accent} />
+                      </Pressable>
+                      <Text style={styles.photoGrams}>{grams}g</Text>
+                      <Pressable
+                        onPress={() => setPhotoGrams(prev => ({ ...prev, [i]: (prev[i] ?? item.estimatedGrams) + 10 }))}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="add-circle" size={28} color={Colors.dark.accent} />
+                      </Pressable>
+                    </View>
+                    <Text style={styles.photoMacros}>
+                      {Math.round(item.calories * factor)} kcal · P:{Math.round(item.protein * factor)}g · C:{Math.round(item.carbs * factor)}g · G:{Math.round(item.fat * factor)}g
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Pressable
+              onPress={confirmPhotoResults}
+              style={[styles.confirmBtn, { marginBottom: 16 }]}
+            >
+              <Ionicons name="checkmark" size={20} color="#000" />
+              <Text style={styles.confirmBtnText}>
+                Adicionar Selecionados ({Object.values(photoSelected).filter(Boolean).length})
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showCustomModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { paddingTop: insets.top + 16 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Custom Food</Text>
+              <Text style={styles.modalTitle}>Alimento Personalizado</Text>
               <Pressable onPress={() => { setShowCustomModal(false); setShowAddModal(true); }}>
                 <Ionicons name="close" size={28} color={Colors.dark.text} />
               </Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 40 }}>
-              <CustomInput label="Food name" value={customName} onChangeText={setCustomName} />
-              <CustomInput label="Calories (kcal)" value={customCals} onChangeText={setCustomCals} keyboardType="decimal-pad" />
-              <CustomInput label="Protein (g)" value={customProtein} onChangeText={setCustomProtein} keyboardType="decimal-pad" />
-              <CustomInput label="Carbs (g)" value={customCarbs} onChangeText={setCustomCarbs} keyboardType="decimal-pad" />
-              <CustomInput label="Fat (g)" value={customFat} onChangeText={setCustomFat} keyboardType="decimal-pad" />
+              <CustomInput label="Nome do alimento" value={customName} onChangeText={setCustomName} />
+              <CustomInput label="Calorias (kcal)" value={customCals} onChangeText={setCustomCals} keyboardType="decimal-pad" />
+              <CustomInput label="Proteína (g)" value={customProtein} onChangeText={setCustomProtein} keyboardType="decimal-pad" />
+              <CustomInput label="Carboidratos (g)" value={customCarbs} onChangeText={setCustomCarbs} keyboardType="decimal-pad" />
+              <CustomInput label="Gordura (g)" value={customFat} onChangeText={setCustomFat} keyboardType="decimal-pad" />
               <View style={styles.servingRowCustom}>
                 <View style={{ flex: 1 }}>
-                  <CustomInput label="Serving size" value={customServing} onChangeText={setCustomServing} keyboardType="decimal-pad" />
+                  <CustomInput label="Tamanho da porção" value={customServing} onChangeText={setCustomServing} keyboardType="decimal-pad" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <CustomInput label="Unit" value={customUnit} onChangeText={setCustomUnit} />
+                  <CustomInput label="Unidade" value={customUnit} onChangeText={setCustomUnit} />
                 </View>
               </View>
               <Pressable onPress={saveCustom} style={[styles.confirmBtn, { marginTop: 8 }]}>
                 <Ionicons name="checkmark" size={20} color="#000" />
-                <Text style={styles.confirmBtnText}>Save Food</Text>
+                <Text style={styles.confirmBtnText}>Salvar Alimento</Text>
               </Pressable>
             </ScrollView>
           </View>
@@ -621,5 +783,68 @@ const styles = StyleSheet.create({
   servingRowCustom: {
     flexDirection: 'row',
     gap: 12,
+  },
+  photoItem: {
+    backgroundColor: Colors.dark.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.dark.surfaceBorder,
+    padding: 14,
+    gap: 8,
+  },
+  photoItemDisabled: {
+    opacity: 0.4,
+  },
+  photoItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  photoCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: Colors.dark.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoCheckboxDone: {
+    backgroundColor: Colors.dark.accent,
+    borderColor: Colors.dark.accent,
+  },
+  photoItemName: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: 'Rubik_500Medium',
+    color: Colors.dark.text,
+  },
+  tacoBadge: {
+    backgroundColor: Colors.dark.accentDim,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  tacoBadgeText: {
+    fontSize: 10,
+    fontFamily: 'Rubik_600SemiBold',
+    color: Colors.dark.accent,
+  },
+  photoGramsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  photoGrams: {
+    fontSize: 18,
+    fontFamily: 'Rubik_600SemiBold',
+    color: Colors.dark.text,
+    minWidth: 60,
+    textAlign: 'center',
+  },
+  photoMacros: {
+    fontSize: 12,
+    fontFamily: 'Rubik_400Regular',
+    color: Colors.dark.textTertiary,
   },
 });
