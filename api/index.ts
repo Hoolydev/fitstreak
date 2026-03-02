@@ -20,6 +20,11 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// Health check / root
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok', app: 'Fit-Streak API' });
+});
+
 // Register all routes (ignore returned httpServer — Vercel handles the server)
 registerRoutes(app);
 
