@@ -51,14 +51,10 @@ function ActiveWorkoutModal({
   const [exIdx, setExIdx] = useState(0);
   const [setIdx, setSetIdx] = useState(0);
   const [activeExercises, setActiveExercises] = useState<ActiveExercise[]>([]);
-  const [repsInput, setRepsInput] = useState('');
-  const [weightInput, setWeightInput] = useState('');
-  const [rpeInput, setRpeInput] = useState('');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (!visible || !workout) return;
-    // Initialize
     setElapsed(0);
     setPaused(false);
     setExIdx(0);
@@ -68,11 +64,6 @@ function ActiveWorkoutModal({
       completedSets: ex.sets.map(s => ({ reps: s.reps, weight: s.weight, done: false })),
     }));
     setActiveExercises(init);
-    if (init[0]?.completedSets[0]) {
-      setRepsInput(init[0].completedSets[0].reps.toString());
-      setWeightInput(init[0].completedSets[0].weight.toString());
-      setRpeInput('');
-    }
   }, [visible, workout]);
 
   useEffect(() => {
@@ -88,51 +79,50 @@ function ActiveWorkoutModal({
   if (!workout) return null;
 
   const currentExercise = activeExercises[exIdx];
-  const nextExercise = activeExercises[exIdx + 1];
   const totalSets = currentExercise?.completedSets.length ?? 0;
   const doneSets = currentExercise?.completedSets.filter(s => s.done).length ?? 0;
-  const remainingExercises = activeExercises.length - exIdx - 1;
+  const currentSet = currentExercise?.completedSets[setIdx];
+  const isLastExercise = exIdx + 1 >= activeExercises.length;
 
-  const completeSet = () => {
-    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const updated = activeExercises.map((ae, i) => {
+  const exerciseName = currentExercise?.exercise.name ?? '';
+  const exerciseGif = ALL_EXERCISES.find(e => e.name === exerciseName)?.gif ?? null;
+  const exerciseCategory = EXERCISE_CATEGORIES.find(cat =>
+    cat.exercises.some(e => e.name === exerciseName)
+  )?.name ?? '';
+
+  const adjustSetWeight = (delta: number) => {
+    setActiveExercises(prev => prev.map((ae, i) => {
       if (i !== exIdx) return ae;
       return {
         ...ae,
         completedSets: ae.completedSets.map((cs, si) =>
-          si === setIdx
-            ? { reps: parseInt(repsInput) || cs.reps, weight: parseFloat(weightInput) || cs.weight, done: true }
-            : cs
+          si === setIdx ? { ...cs, weight: Math.max(0, Math.round((cs.weight + delta) * 2) / 2) } : cs
         ),
       };
-    });
-    setActiveExercises(updated);
+    }));
+  };
 
+  const completeSet = () => {
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setActiveExercises(prev => prev.map((ae, i) => {
+      if (i !== exIdx) return ae;
+      return {
+        ...ae,
+        completedSets: ae.completedSets.map((cs, si) =>
+          si === setIdx ? { ...cs, done: true } : cs
+        ),
+      };
+    }));
     const nextSetIdx = setIdx + 1;
-    if (nextSetIdx < totalSets) {
-      setSetIdx(nextSetIdx);
-      const nextSet = updated[exIdx].completedSets[nextSetIdx];
-      setRepsInput(nextSet.reps.toString());
-      setWeightInput(nextSet.weight.toString());
-      setRpeInput('');
-    }
+    if (nextSetIdx < totalSets) setSetIdx(nextSetIdx);
   };
 
   const nextExerciseAction = () => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const nextIdx = exIdx + 1;
-    if (nextIdx >= activeExercises.length) {
-      onFinish(elapsed);
-      return;
-    }
+    if (nextIdx >= activeExercises.length) { onFinish(elapsed); return; }
     setExIdx(nextIdx);
     setSetIdx(0);
-    const nextEx = activeExercises[nextIdx];
-    if (nextEx?.completedSets[0]) {
-      setRepsInput(nextEx.completedSets[0].reps.toString());
-      setWeightInput(nextEx.completedSets[0].weight.toString());
-      setRpeInput('');
-    }
   };
 
   const handleFinish = () => {
@@ -146,131 +136,148 @@ function ActiveWorkoutModal({
     <Modal visible={visible} animationType="slide" statusBarTranslucent>
       <View style={[aw.container, { paddingTop: insets.top }]}>
         <LinearGradient
-          colors={['rgba(255,107,44,0.10)', 'transparent']}
+          colors={['rgba(255,107,44,0.12)', 'transparent']}
           style={StyleSheet.absoluteFill}
           start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 0.35 }}
+          end={{ x: 0.5, y: 0.42 }}
         />
 
-        {/* Timer Bar */}
-        <View style={aw.timerBar}>
-          <Pressable onPress={onClose} style={aw.timerBtn}>
-            <Ionicons name="chevron-down" size={20} color={Colors.dark.textSecondary} />
+        {/* Header */}
+        <View style={aw.header}>
+          <Pressable onPress={onClose} style={aw.headerBtn}>
+            <Ionicons name="chevron-back" size={20} color="#fff" />
           </Pressable>
           <View style={{ alignItems: 'center' }}>
-            <Text style={aw.timerLabel}>TEMPO DECORRIDO</Text>
-            <Text style={aw.timerText}>{formatTimer(elapsed)}</Text>
+            <Text style={aw.headerCategory}>{exerciseCategory.toUpperCase()}</Text>
+            <Text style={aw.timerSmall}>{formatTimer(elapsed)}</Text>
           </View>
-          <Pressable onPress={() => setPaused(p => !p)} style={[aw.timerBtn, { backgroundColor: Colors.dark.accentDim }]}>
-            <Ionicons name={paused ? 'play' : 'pause'} size={18} color={Colors.dark.accent} />
+          <Pressable onPress={() => setPaused(p => !p)} style={aw.headerBtn}>
+            <Ionicons name={paused ? 'play' : 'pause'} size={18} color={paused ? Colors.dark.accent : '#fff'} />
           </Pressable>
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={aw.scroll}>
-          {/* Current Exercise Card */}
-          {currentExercise && (
-            <View style={aw.exerciseCard}>
-              <View style={aw.exCardHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={aw.exName}>{currentExercise.exercise.name}</Text>
-                  <View style={aw.exBadge}>
-                    <Ionicons name="barbell" size={12} color={Colors.dark.accent} />
-                    <Text style={aw.exBadgeText}>
-                      Série {setIdx + 1} de {totalSets}
-                    </Text>
-                    {doneSets > 0 && (
-                      <Text style={aw.exBadgeGray}>  ·  Última: {currentExercise.completedSets[setIdx > 0 ? setIdx - 1 : 0].weight}kg × {currentExercise.completedSets[setIdx > 0 ? setIdx - 1 : 0].reps}</Text>
-                    )}
-                  </View>
-                </View>
-                <Pressable style={aw.infoBtn}>
-                  <Ionicons name="information-circle" size={22} color={Colors.dark.textTertiary} />
-                </Pressable>
-              </View>
-
-              {/* Input Grid */}
-              <View style={aw.inputGrid}>
-                <View style={aw.inputCol}>
-                  <Text style={aw.inputLabel}>CARGA (KG)</Text>
-                  <TextInput
-                    style={aw.inputBox}
-                    value={weightInput}
-                    onChangeText={setWeightInput}
-                    keyboardType="decimal-pad"
-                    selectTextOnFocus
-                  />
-                </View>
-                <View style={aw.inputCol}>
-                  <Text style={aw.inputLabel}>REPS</Text>
-                  <TextInput
-                    style={aw.inputBox}
-                    value={repsInput}
-                    onChangeText={setRepsInput}
-                    keyboardType="number-pad"
-                    selectTextOnFocus
-                  />
-                </View>
-                <View style={aw.inputCol}>
-                  <Text style={aw.inputLabel}>RPE</Text>
-                  <TextInput
-                    style={aw.inputBox}
-                    value={rpeInput}
-                    onChangeText={setRpeInput}
-                    keyboardType="number-pad"
-                    placeholder="—"
-                    placeholderTextColor={Colors.dark.textTertiary}
-                    selectTextOnFocus
-                  />
-                </View>
-              </View>
-
-              {/* Action Buttons */}
-              <View style={aw.actionRow}>
-                <Pressable
-                  onPress={() => nextExerciseAction()}
-                  style={({ pressed }) => [aw.skipBtn, pressed && { opacity: 0.8 }]}
-                >
-                  <Text style={aw.skipBtnText}>Pular</Text>
-                </Pressable>
-                <Pressable
-                  onPress={completeSet}
-                  style={({ pressed }) => [aw.completeBtn, pressed && { opacity: 0.85 }]}
-                >
-                  <Ionicons name="checkmark" size={18} color="#1A1A1A" />
-                  <Text style={aw.completeBtnText}>Concluir série</Text>
-                </Pressable>
-              </View>
+          {/* Title */}
+          <View style={aw.titleSection}>
+            <Text style={aw.exTitle}>{exerciseName}</Text>
+            <View style={aw.equipmentRow}>
+              <Ionicons name="barbell" size={14} color={Colors.dark.accent} />
+              <Text style={aw.equipmentText}>
+                {exIdx + 1} / {activeExercises.length} exercícios
+              </Text>
             </View>
-          )}
+          </View>
 
-          {/* Próximo exercício */}
-          {nextExercise && (
-            <View style={aw.nextSection}>
-              <View style={aw.nextHeader}>
-                <Text style={aw.nextLabel}>PRÓXIMO</Text>
-                <Text style={aw.nextCount}>{remainingExercises} exercício{remainingExercises !== 1 ? 's' : ''} restante{remainingExercises !== 1 ? 's' : ''}</Text>
+          {/* GIF */}
+          <View style={aw.gifWrap}>
+            {exerciseGif ? (
+              <Image source={exerciseGif} style={aw.gifImage} resizeMode="contain" />
+            ) : (
+              <View style={aw.gifPlaceholder}>
+                <Ionicons name="barbell-outline" size={52} color="#555" />
               </View>
-              <Pressable onPress={nextExerciseAction} style={aw.nextCard}>
-                <View style={aw.nextIcon}>
-                  <Ionicons name="barbell-outline" size={20} color={Colors.dark.textSecondary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={aw.nextExName}>{nextExercise.exercise.name}</Text>
-                  <Text style={aw.nextExSets}>
-                    {nextExercise.completedSets.length} Séries · {nextExercise.completedSets[0]?.reps}–{nextExercise.completedSets[nextExercise.completedSets.length - 1]?.reps} Reps
+            )}
+            <View style={aw.gifGlow} />
+          </View>
+
+          {/* Stat cards */}
+          <View style={aw.statsRow}>
+            <View style={aw.statCard}>
+              <Text style={aw.statLabel}>SÉRIES</Text>
+              <Text style={aw.statValue}>{Math.min(doneSets + 1, totalSets)}</Text>
+              <Text style={aw.statSub}>Alvo: {totalSets}</Text>
+            </View>
+            <View style={[aw.statCard, aw.statCardActive]}>
+              <Text style={aw.statLabel}>REPS</Text>
+              <Text style={[aw.statValue, { color: Colors.dark.accent }]}>
+                {currentSet?.reps ?? '—'}
+              </Text>
+              <Text style={aw.statSub}>Alvo</Text>
+            </View>
+            <View style={aw.statCard}>
+              <Text style={aw.statLabel}>CARGA</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 1 }}>
+                <Text style={aw.statValue}>{currentSet?.weight ?? 0}</Text>
+                <Text style={aw.statUnit}>kg</Text>
+              </View>
+              {doneSets > 0 && setIdx > 0 && (
+                <View style={aw.statBadge}>
+                  <Ionicons name="trending-up" size={9} color="#4ade80" />
+                  <Text style={aw.statBadgeText}>
+                    {(currentSet?.weight ?? 0) - (activeExercises[exIdx]?.completedSets[setIdx - 1]?.weight ?? 0) >= 0 ? '+' : ''}
+                    {((currentSet?.weight ?? 0) - (activeExercises[exIdx]?.completedSets[setIdx - 1]?.weight ?? 0)).toFixed(1)}kg
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={Colors.dark.textTertiary} />
-              </Pressable>
+              )}
             </View>
-          )}
+          </View>
+
+          {/* Set history */}
+          <View style={aw.setsSection}>
+            <View style={aw.setsSectionHeader}>
+              <Text style={aw.setsSectionTitle}>Histórico da Série Atual</Text>
+              <Text style={aw.setsNoteLink}>Ver notas</Text>
+            </View>
+            <View style={aw.setsList}>
+              {currentExercise?.completedSets.map((set, si) => {
+                const isDone = set.done;
+                const isCurrent = si === setIdx;
+                const isPending = !isDone && !isCurrent;
+                return (
+                  <View
+                    key={si}
+                    style={[
+                      aw.setRow,
+                      isDone && aw.setRowDone,
+                      isCurrent && aw.setRowCurrent,
+                      isPending && aw.setRowPending,
+                    ]}
+                  >
+                    <View style={[
+                      aw.setBadge,
+                      isDone && aw.setBadgeDone,
+                      isCurrent && aw.setBadgeCurrent,
+                    ]}>
+                      {isDone
+                        ? <Ionicons name="checkmark" size={12} color="#fff" />
+                        : <Text style={[aw.setBadgeText, isCurrent && { color: Colors.dark.accent }]}>{si + 1}</Text>
+                      }
+                    </View>
+                    <Text style={[aw.setRowText, isPending && { color: Colors.dark.textTertiary }]}>
+                      {set.reps} reps × {set.weight}kg
+                    </Text>
+                    {isCurrent && (
+                      <View style={aw.setAdjust}>
+                        <Pressable onPress={() => adjustSetWeight(-2.5)} style={aw.adjustBtn}>
+                          <Ionicons name="remove" size={16} color={Colors.dark.textSecondary} />
+                        </Pressable>
+                        <Pressable onPress={() => adjustSetWeight(2.5)} style={aw.adjustBtn}>
+                          <Ionicons name="add" size={16} color={Colors.dark.textSecondary} />
+                        </Pressable>
+                      </View>
+                    )}
+                    {isDone && (
+                      <Ionicons name="checkmark-circle" size={20} color={Colors.dark.accent} />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          </View>
         </ScrollView>
 
-        {/* Finish Button */}
-        <View style={[aw.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {/* Footer */}
+        <View style={[aw.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
           <Pressable
-            onPress={handleFinish}
-            style={({ pressed }) => [aw.finishBtn, pressed && { opacity: 0.88 }]}
+            onPress={completeSet}
+            style={({ pressed }) => [aw.secondaryBtn, pressed && { opacity: 0.8 }]}
+          >
+            <Ionicons name="checkmark" size={18} color={Colors.dark.textSecondary} />
+            <Text style={aw.secondaryBtnText}>Concluir série</Text>
+          </Pressable>
+          <Pressable
+            onPress={isLastExercise ? handleFinish : nextExerciseAction}
+            style={({ pressed }) => [aw.primaryBtn, pressed && { opacity: 0.88 }]}
           >
             <LinearGradient
               colors={['#FF6B2C', '#E55A20']}
@@ -278,8 +285,10 @@ function ActiveWorkoutModal({
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             />
-            <Ionicons name="flag" size={18} color="#fff" />
-            <Text style={aw.finishBtnText}>Finalizar treino</Text>
+            <Text style={aw.primaryBtnText}>
+              {isLastExercise ? 'Finalizar treino' : 'Próximo exercício'}
+            </Text>
+            <Ionicons name={isLastExercise ? 'flag' : 'arrow-forward'} size={18} color="#fff" />
           </Pressable>
         </View>
       </View>
@@ -289,89 +298,105 @@ function ActiveWorkoutModal({
 
 const aw = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.dark.background },
-  timerBar: {
+  header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 14,
+    paddingHorizontal: 20, paddingVertical: 12,
   },
-  timerBtn: {
+  headerBtn: {
     width: 40, height: 40, borderRadius: 20,
-    backgroundColor: Colors.dark.surface, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center',
   },
-  timerLabel: {
-    fontSize: 10, fontFamily: 'Rubik_600SemiBold',
-    color: Colors.dark.accent, letterSpacing: 1.5,
+  headerCategory: {
+    fontSize: 14, fontFamily: 'Rubik_600SemiBold',
+    color: Colors.dark.textSecondary, letterSpacing: 1.2,
   },
-  timerText: {
-    fontSize: 28, fontFamily: 'Rubik_700Bold', color: Colors.dark.text, marginTop: 2,
+  timerSmall: {
+    fontSize: 11, fontFamily: 'Rubik_400Regular',
+    color: Colors.dark.textTertiary, marginTop: 2, textAlign: 'center',
   },
   scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 20 },
-  exerciseCard: {
-    backgroundColor: Colors.dark.surface,
-    borderRadius: 24, padding: 20,
+  titleSection: { gap: 4, marginTop: 4 },
+  exTitle: { fontSize: 30, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  equipmentRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  equipmentText: { fontSize: 13, fontFamily: 'Rubik_500Medium', color: Colors.dark.accent },
+  gifWrap: {
+    width: '100%', aspectRatio: 4 / 3,
+    backgroundColor: '#111', borderRadius: 24, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  gifImage: { width: '100%', height: '100%' },
+  gifPlaceholder: { alignItems: 'center', justifyContent: 'center', flex: 1 },
+  gifGlow: {
+    position: 'absolute', bottom: 0, alignSelf: 'center',
+    width: '33%', height: 3,
+    backgroundColor: Colors.dark.accent, borderRadius: 2, opacity: 0.5,
+  },
+  statsRow: { flexDirection: 'row', gap: 10 },
+  statCard: {
+    flex: 1, backgroundColor: Colors.dark.surface,
+    borderRadius: 18, padding: 14,
     borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
-    gap: 16,
+    alignItems: 'center', gap: 4,
   },
-  exCardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  exName: { fontSize: 22, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
-  exBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    marginTop: 6,
-    backgroundColor: Colors.dark.accentDim,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
+  statCardActive: {
+    borderColor: 'rgba(255,107,44,0.35)',
   },
-  exBadgeText: { fontSize: 12, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.accent },
-  exBadgeGray: { fontSize: 12, fontFamily: 'Rubik_400Regular', color: Colors.dark.textSecondary },
-  infoBtn: { padding: 4 },
-  inputGrid: { flexDirection: 'row', gap: 10 },
-  inputCol: { flex: 1, gap: 6 },
-  inputLabel: {
-    fontSize: 10, fontFamily: 'Rubik_600SemiBold',
-    color: Colors.dark.textTertiary, textAlign: 'center', letterSpacing: 1,
+  statLabel: {
+    fontSize: 9, fontFamily: 'Rubik_700Bold',
+    color: Colors.dark.textTertiary, letterSpacing: 1.2,
   },
-  inputBox: {
-    backgroundColor: Colors.dark.card, borderRadius: 14,
-    paddingVertical: 14, textAlign: 'center',
-    fontSize: 22, fontFamily: 'Rubik_700Bold', color: Colors.dark.text,
-    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
+  statValue: { fontSize: 26, fontFamily: 'Rubik_700Bold', color: Colors.dark.text },
+  statUnit: { fontSize: 12, fontFamily: 'Rubik_500Medium', color: Colors.dark.textSecondary },
+  statSub: {
+    fontSize: 10, fontFamily: 'Rubik_400Regular', color: Colors.dark.accent,
+    backgroundColor: 'rgba(255,107,44,0.1)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20,
   },
-  actionRow: { flexDirection: 'row', gap: 10 },
-  skipBtn: {
-    flex: 1, height: 52, borderRadius: 14,
-    backgroundColor: Colors.dark.card, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
+  statBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+    backgroundColor: 'rgba(74,222,128,0.1)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 20,
   },
-  skipBtnText: { fontSize: 15, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textSecondary },
-  completeBtn: {
-    flex: 2, height: 52, borderRadius: 14,
-    backgroundColor: '#FFFFFF', flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  completeBtnText: { fontSize: 15, fontFamily: 'Rubik_600SemiBold', color: '#1A1A1A' },
-  nextSection: { gap: 10 },
-  nextHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  nextLabel: {
-    fontSize: 10, fontFamily: 'Rubik_700Bold',
-    color: Colors.dark.textTertiary, letterSpacing: 1.5,
-  },
-  nextCount: { fontSize: 12, fontFamily: 'Rubik_400Regular', color: Colors.dark.textTertiary },
-  nextCard: {
+  statBadgeText: { fontSize: 9, fontFamily: 'Rubik_600SemiBold', color: '#4ade80' },
+  setsSection: { gap: 12 },
+  setsSectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  setsSectionTitle: { fontSize: 14, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textSecondary },
+  setsNoteLink: { fontSize: 13, fontFamily: 'Rubik_500Medium', color: Colors.dark.accent },
+  setsList: { gap: 8 },
+  setRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: Colors.dark.surface, borderRadius: 16, padding: 14,
-    borderWidth: 1, borderColor: Colors.dark.surfaceBorder,
+    backgroundColor: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 14,
+    borderWidth: 1, borderColor: 'transparent',
   },
-  nextIcon: {
-    width: 44, height: 44, borderRadius: 12,
-    backgroundColor: Colors.dark.card, alignItems: 'center', justifyContent: 'center',
+  setRowDone: { borderColor: 'rgba(255,255,255,0.05)' },
+  setRowCurrent: { borderColor: 'rgba(255,107,44,0.35)', backgroundColor: 'rgba(255,107,44,0.04)' },
+  setRowPending: { opacity: 0.45 },
+  setBadge: {
+    width: 26, height: 26, borderRadius: 13,
+    borderWidth: 1.5, borderColor: Colors.dark.textTertiary,
+    alignItems: 'center', justifyContent: 'center',
   },
-  nextExName: { fontSize: 15, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.text },
-  nextExSets: { fontSize: 12, fontFamily: 'Rubik_400Regular', color: Colors.dark.textTertiary, marginTop: 2 },
-  footer: { paddingHorizontal: 20, paddingTop: 12 },
-  finishBtn: {
-    height: 56, borderRadius: 28, overflow: 'hidden',
+  setBadgeDone: { backgroundColor: Colors.dark.accent, borderColor: Colors.dark.accent },
+  setBadgeCurrent: { borderColor: Colors.dark.accent },
+  setBadgeText: { fontSize: 11, fontFamily: 'Rubik_700Bold', color: Colors.dark.textSecondary },
+  setRowText: { flex: 1, fontSize: 14, fontFamily: 'Rubik_500Medium', color: Colors.dark.text },
+  setAdjust: { flexDirection: 'row', gap: 6 },
+  adjustBtn: {
+    width: 32, height: 32, borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center',
+  },
+  footer: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
+  secondaryBtn: {
+    height: 56, borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  finishBtnText: { fontSize: 17, fontFamily: 'Rubik_600SemiBold', color: '#fff' },
+  secondaryBtnText: { fontSize: 15, fontFamily: 'Rubik_600SemiBold', color: Colors.dark.textSecondary },
+  primaryBtn: {
+    height: 58, borderRadius: 29, overflow: 'hidden',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  primaryBtnText: { fontSize: 17, fontFamily: 'Rubik_700Bold', color: '#fff' },
 });
 
 // ─── Workout Detail Modal ────────────────────────────────────────────────────
@@ -628,7 +653,6 @@ export default function WorkoutScreen() {
     setExercises([...exercises, { id: generateId(), name, sets: [{ reps: 10, weight: 0 }] }]);
     setShowExercisePicker(false);
     setExerciseSearch('');
-    setSelectedCategory(null);
   };
 
   const addSet = (exIdx: number) => {
@@ -1056,7 +1080,7 @@ export default function WorkoutScreen() {
 
             <SectionList
               sections={exerciseSections}
-              keyExtractor={item => item.category + '/' + item.name}
+              keyExtractor={item => item.name}
               renderSectionHeader={({ section }) => (
                 <View style={styles.sectionHeader}>
                   <Text style={styles.sectionHeaderText}>{section.title}</Text>
