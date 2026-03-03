@@ -42,6 +42,7 @@ function NativeTabLayout() {
 function ClassicTabLayout() {
   const isWeb = Platform.OS === "web";
   const isIOS = Platform.OS === "ios";
+  const isAndroid = Platform.OS === "android";
 
   return (
     <Tabs
@@ -50,12 +51,14 @@ function ClassicTabLayout() {
         tabBarActiveTintColor: Colors.dark.tint,
         tabBarInactiveTintColor: Colors.dark.tabIconDefault,
         tabBarStyle: {
-          position: "absolute",
+          // Only float over content on iOS (for blur) — Android stays in normal flow
+          ...(isIOS || isWeb ? { position: "absolute" as const } : {}),
           backgroundColor: isIOS ? "transparent" : Colors.dark.tabBar,
-          borderTopWidth: isWeb ? 1 : 0,
+          borderTopWidth: 1,
           borderTopColor: Colors.dark.tabBarBorder,
           elevation: 0,
           ...(isWeb ? { height: 84 } : {}),
+          ...(isAndroid ? { height: 64 } : {}),
         },
         tabBarBackground: () =>
           isIOS ? (
